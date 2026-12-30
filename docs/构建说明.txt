@@ -1,0 +1,30 @@
+FileSorter 开发者说明
+
+本仓库仅提供源码。运行源码无需打包。Windows 候选版曾触发 360 勒索软件告警，原因尚未查明。请先阅读 docs/testing.md。以下步骤用于开发者复核构建，请从项目根目录打开 PowerShell。
+本次使用 64 位 Python 3.14.6 和 Tcl/Tk 8.6.15。以下命令使用独立虚拟环境。
+
+py -3.14 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.\.venv\Scripts\python.exe -m PyInstaller packaging\FileSorter.spec
+
+输出为 dist\FileSorter.exe。packaging\FileSorter.ico 是打包资源，请与 spec 文件放在一起。
+src\FileSorter.pyw 是图形界面入口，src\filesorter.py 是整理引擎及命令行入口。
+
+在 Windows 桌面环境中运行源码测试
+.\.venv\Scripts\python.exe -X utf8 -B tests\test_core.py
+.\.venv\Scripts\python.exe -X utf8 -B tests\test_gui.py
+.\.venv\Scripts\python.exe -X utf8 -B tests\test_locks.py
+
+目录锁适用于同一台 Windows 电脑上支持此功能的 FileSorter 实例。整理和撤销共用锁，
+只读预览不占用锁。同一目录忙时，请等待当前任务完成，再重新预览。命令行遇到冲突时返回 1。
+该机制不阻止其他软件修改文件，也不协调不同电脑对共享目录的操作。
+
+测试在临时目录中运行。界面测试会创建透明窗口。测试脚本已调整为相对于测试目录定位程序。
+
+发布前核对
+使用干净的构建环境，检查 PyInstaller 工作目录内 PKG-00.toc 中每个 DLL 的来源。
+初次试构建从其他已安装应用的私有目录收集了 ucrtbase.dll 和 api-ms-win-*.dll。
+请勿发布该试构建。重新构建时排除无关应用的目录，核对 Windows 运行库来源与适用条款，
+再在目标 Windows 环境中复测。不要把含本机绝对路径的构建清单提交到仓库。
+对照最终包更新 THIRD_PARTY_NOTICES.md，发布压缩包中保留 LICENSE、
+THIRD_PARTY_NOTICES.md 和完整 licenses 目录，保持相对路径不变。
