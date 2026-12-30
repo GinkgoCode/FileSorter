@@ -83,8 +83,9 @@ class GUI(unittest.TestCase):
     self.assertIsNone(a.grab_current())
     self.assertEqual(before,(a.path.get(),a.plan,self.snap()))
  def test_project_button(self):
-    url='https://example.invalid/FileSorter'
-    with patch.object(ui['core'],'PROJECT_URL',url),patch('webbrowser.open',return_value=True) as browser:
+    url='https://github.com/GinkgoCode/FileSorter'
+    self.assertEqual(ui['core'].PROJECT_URL,url)
+    with patch('webbrowser.open',return_value=True) as browser:
         d=a.show_about()
         try:
             d.attributes('-alpha',0);a.update()

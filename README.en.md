@@ -1,14 +1,15 @@
+![FileSorter · Preview, sort and undo on Windows](assets/banner-en.png)
+
+<img src="assets/status.png" width="340" alt="0.1.0-beta · Windows x64 · MIT license">
+
 [简体中文](README.md) · [User guide (Chinese)](docs/使用说明.md) · [Test results (Chinese)](docs/testing.md)
 
 [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 # FileSorter
 
-![Blue folder with a checklist](assets/logo.png)
-
 FileSorter organizes loose files in a Windows folder by extension. Preview each destination before moving anything, then undo the most recent batch if needed. Files already inside subfolders stay where they are.
 
-**Windows x64 · v0.1.0-beta · Chinese interface**  
 FileSorter runs locally and works offline. The interface, command output and category folder names are in Chinese.
 
 ## Get started

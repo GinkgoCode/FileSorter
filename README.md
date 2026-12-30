@@ -1,5 +1,7 @@
 ![FileSorter · Windows 文件整理助手](assets/banner.png)
 
+<img src="assets/status.png" width="340" alt="0.1.0-beta · Windows x64 · MIT 许可证">
+
 [English](README.en.md) · [使用说明](docs/使用说明.md) · [测试记录](docs/testing.md) · [构建说明](docs/构建说明.txt)
 
 [更新记录](CHANGELOG.md) · [贡献指南](CONTRIBUTING.md) · [MIT 许可证](LICENSE) · [第三方声明](THIRD_PARTY_NOTICES.md)
@@ -8,8 +10,7 @@
 
 下载文件夹里混着照片、表格和压缩包？选一个文件夹，FileSorter 会列出每个文件要去哪里。核对后再确认移动，之后还能撤销最近一次整理。
 
-**Windows x64 · v0.1.0-beta · 中文界面**  
-程序在本机运行，无需联网。只整理所选文件夹的第一层，已有子文件夹里的文件留在原处。
+程序使用中文界面，在本机运行，无需联网。只整理所选文件夹的第一层，已有子文件夹里的文件留在原处。
 
 ## 从源码启动
 

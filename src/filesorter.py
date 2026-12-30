@@ -13,7 +13,7 @@ from pathlib import Path
 
 VERSION = "0.1.0-beta"
 AUTHOR = "GinkgoCode"
-PROJECT_URL = None  # Only enable after verifying the public repository.
+PROJECT_URL = "https://github.com/GinkgoCode/FileSorter"
 LICENSE_STATUS = "MIT（FileSorter）"
 
 
