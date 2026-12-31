@@ -9,12 +9,12 @@ from core import history, integrity, organizer, recovery
 from core.history import MAX_RECORD_BYTES, plan_bytes, save_plan
 from core.organizer import MAX_RECORD_FILES, category
 from core.recovery import finish_batch, interruption_message, record_interruption
+from platforms import current_platform
 from platforms.base import DirectoryBusy, FileIdentity
-from platforms.windows import WindowsPlatform
 
 
 # Bind the shared operations once for both CLI and desktop callers.
-platform = WindowsPlatform()
+platform = current_platform()
 check_folder = platform.check_folder
 check_directory = platform.check_directory
 directory_id = platform.directory_id

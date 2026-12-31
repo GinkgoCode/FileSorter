@@ -32,6 +32,10 @@ class DirectoryBusy(RuntimeError):
     """Another FileSorter writer holds this directory."""
 
 
+class MoveUncertain(RuntimeError):
+    """The move may have completed. Preserve the entire pending plan."""
+
+
 class WriteSession(ABC):
     """Valid only inside directory_lock. Raise on conflict or uncertain identity."""
 

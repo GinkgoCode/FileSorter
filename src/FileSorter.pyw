@@ -4,6 +4,7 @@ from pathlib import Path
 from queue import Queue, Empty
 from threading import Thread
 import filesorter as core
+from platforms.base import MoveUncertain
 import ctypes
 from ctypes import wintypes
 import tkinter as tk
@@ -109,6 +110,9 @@ def execute_locked(folder, undo, plan, notify, guard):
             notify("恢复" if undo else "整理", i, source.name)
             core.move_one(source, target, ids[i], guard)
             moved += 1
+    except MoveUncertain:
+        # The current file may have moved. Never truncate the pending plan.
+        raise
     except Exception as exc:
         message = core.interruption_message(source, target, moved, undo, exc)
         if not undo:

@@ -45,6 +45,20 @@ class GUI(unittest.TestCase):
  def same(self,p):
     st=p.stat();p.write_bytes(b'xyz');os.utime(p,ns=(st.st_atime_ns,st.st_mtime_ns))
     self.assertEqual((st.st_ino,st.st_size,st.st_mtime_ns),(p.stat().st_ino,p.stat().st_size,p.stat().st_mtime_ns))
+ def test_uncertain_move_preserves_full_pending_plan(self):
+    self.put('one.txt');self.put('two.txt')
+    self.click(a.choose)
+    core=ui['core']
+    original=core.move_one
+    def uncertain(*args):
+        original(*args)
+        raise ui['MoveUncertain']('移动后核验失败')
+    with patch.object(core,'move_one',side_effect=uncertain):
+        self.click(a.start,'移动后核验失败')
+    logs=list((self.r/'.filesorter').iterdir())
+    self.assertEqual([p.suffix for p in logs],['.pending'])
+    self.assertEqual(len(json.loads(logs[0].read_bytes())['files']),2)
+    self.assertEqual(len(core.review(self.r,True)[0]),1)
  def test_native_icons(self):
     from ctypes import wintypes
     user=ctypes.WinDLL('user32')
