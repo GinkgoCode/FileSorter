@@ -1,8 +1,10 @@
 import unittest, tempfile, subprocess, sys, json, os, shutil
+from unittest.mock import patch
 from pathlib import Path
 HERE = Path(__file__).resolve().parent
 SRC = HERE.parent / "src"
 sys.path.insert(0, str(SRC))
+import filesorter as core
 script = SRC / "filesorter.py"
 class Tests(unittest.TestCase):
  def setUp(self):
@@ -120,8 +122,17 @@ class Tests(unittest.TestCase):
     self.unchanged('--undo','--yes')
  def test_partial(self):
     a=self.put('a.pdf');b=self.put('b.jpg')
-    with b.open('rb'):self.assertIn('已移动 1',self.cli('--yes',code=1))
+    with b.open('rb'):out=self.cli('--yes',code=1)
+    for text in ['已移动 1',str(b),str(self.r/'图片/b.jpg'),'关闭相关文档','--undo --dry-run']:
+        self.assertIn(text,out)
     self.cli('--undo','--yes');self.assertTrue(a.exists() and b.exists())
+ def test_corrupt_log_guidance(self):
+    self.batch()
+    next((self.r/'.filesorter').glob('*.json')).write_bytes(b'{')
+    out=self.unchanged('--undo','--yes',code=2)
+    self.assertIn('请勿手改记录',out)
+    self.assertIn('独立备份',out)
+    self.assertNotIn('--yes',out)
  def test_partial_undo(self):
     self.batch()
     with (self.r/'图片/b.jpg').open('rb'):self.assertIn('已移动 1',self.cli('--undo','--yes',code=1))
@@ -143,13 +154,103 @@ class Extra(Tests):
  def log(self):
     f=next((self.r/'.filesorter').glob('*.json'))
     return f,json.loads(f.read_text(encoding='utf8'))
- def test_legacy(self):
+ def test_record_size_limit(self):
     self.batch()
-    f,d=self.log();d['version']=1
+    f,_=self.log()
+    with f.open('wb') as stream:
+        stream.truncate(core.MAX_RECORD_BYTES+1)
+    with patch.object(Path,'open',side_effect=AssertionError('oversized file opened')):
+        with self.assertRaisesRegex(ValueError,'MiB'):
+            core.read_record(f)
+    self.assertIn('MiB',self.unchanged('--undo','--yes',code=2))
+ def test_record_write_limits(self):
+    f=self.r/'batch-1.pending'
+    with self.assertRaisesRegex(ValueError,'分批'):
+        core.save_plan(f,[None]*(core.MAX_RECORD_FILES+1))
+    with patch.object(core,'MAX_RECORD_BYTES',32):
+        with self.assertRaisesRegex(ValueError,'MiB'):
+            core.save_plan(f,[['a.txt','文档\\a.txt',[]]])
+    self.assertFalse(list(self.r.iterdir()))
+ def test_record_strict_json(self):
+    self.batch()
+    f,d=self.log()
+    for raw in (b'\xff',b'['*3000+b']'*3000,b'{"version":2,"version":2,"files":[]}',
+                b'{"version":true,"files":[1]}',core.plan_bytes(dict(d,extra=1)),
+                core.plan_bytes(dict(d,files=[0]*(core.MAX_RECORD_FILES+1)))):
+        f.write_bytes(raw)
+        with self.assertRaises(ValueError):
+            core.review(self.r,True)
+    self.assertTrue((self.r/'文档/a.pdf').exists())
+ def test_record_paths_checked_before_file_access(self):
+    self.batch()
+    f,d=self.log()
+    d={'version':2,'files':d['files']}
+    for bad in ('图片\\..\\b.jpg','图片\\.\\b.jpg','图片//b.jpg','图片\\other.jpg',
+                '图片\\b.jpg:stream','图片\\CON','文档\\b.jpg','C:\\图片\\b.jpg',
+                '图片\\b (0).jpg','图片\\b.jpg.','图片\\b.jpg\0','图片\\\ud800'):
+        d['files'][1][1]=bad
+        f.write_text(json.dumps(d),encoding='utf8')
+        with self.subTest(path=repr(bad)),patch.object(core,'fingerprint',side_effect=AssertionError):
+            with self.assertRaises(ValueError):
+                core.review(self.r,True)
+ def test_record_invalid_identity(self):
+    self.batch()
+    f,d=self.log()
+    for i,bad in ((0,True),(1,-1),(2,-1),(3,1.5),(4,'z'*64)):
+        entries=json.loads(json.dumps(d['files']))
+        entries[0][2][i]=bad
+        f.write_bytes(core.plan_bytes({'version':2,'files':entries}))
+        with self.assertRaisesRegex(ValueError,'标识'):
+            core.review(self.r,True)
+ def test_record_missing_entry(self):
+    self.batch()
+    f,d=self.log()
+    d['files'].pop()
+    f.write_bytes(core.plan_bytes(d))
+    self.assertIn('完整性',self.unchanged('--undo','--yes',code=2))
+ def test_record_changed_after_review(self):
+    self.batch()
+    f,d=self.log()
+    _,_,batch=core.review(self.r,True)
+    f.write_bytes(core.plan_bytes(d)+b' ')
+    with self.assertRaisesRegex(ValueError,'重新预览'):
+        core.begin_batch(batch,True)
+    self.assertTrue(f.exists())
+ def test_v2_undo_compatibility(self):
+    self.batch()
+    f,d=self.log()
+    f.write_bytes(core.plan_bytes({'version':2,'files':d['files']}))
+    self.cli('--undo','--yes')
+    self.assertEqual((self.r/'a.pdf').read_bytes(),b'x')
+    self.assertEqual((self.r/'b.jpg').read_bytes(),b'x')
+ def make_legacy(self,f):
+    d=json.loads(f.read_text(encoding='utf8'));d['version']=1;d.pop('checksum')
     for e in d['files']:e[2].pop()
     f.write_text(json.dumps(d))
-    self.assertIn('旧版记录',self.cli('--undo','--yes'))
-    self.assertTrue((self.r/'a.pdf').exists() and (self.r/'b.jpg').exists())
+ def test_legacy(self):
+    self.batch()
+    self.make_legacy(self.log()[0])
+    for flags in [('--undo',),('--undo','--dry-run'),('--undo','--yes')]:
+        result=self.unchanged(*flags,code=2)
+        self.assertIn('旧版记录（v1）',result)
+        self.assertIn('人工核查',result)
+ def test_legacy_no_fallback(self):
+    self.batch();self.put('c.zip');self.cli('--yes')
+    self.make_legacy(max((self.r/'.filesorter').glob('*.json')))
+    self.assertIn('旧版记录',self.unchanged('--undo','--yes',code=2))
+ def test_legacy_interrupted_record(self):
+    self.batch()
+    f=self.log()[0];self.make_legacy(f)
+    for suffix in ('.pending','.restoring'):
+        f=f.rename(f.with_suffix(suffix))
+        for flags in [('--yes',),('--undo','--yes')]:
+            self.assertIn('旧版记录',self.unchanged(*flags,code=2))
+ def test_missing_digest_cannot_claim_v2(self):
+    self.batch()
+    f,d=self.log();d.pop('checksum');d['version']=2
+    d['files'][0][2].pop()
+    f.write_text(json.dumps(d))
+    self.assertIn('摘要无效',self.unchanged('--undo','--yes',code=2))
  def test_duplicate(self):
     self.batch()
     f,d=self.log();d['files'].append(d['files'][0])

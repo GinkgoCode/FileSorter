@@ -60,8 +60,17 @@ def install_icons(window):
 
 def inspect_folder(folder, undo):
     core.check_directory(folder)
-    if undo:
-        return core.undo_plan(folder, allow_legacy=False)
+    initial = core.directory_id(folder)
+    pairs, identities, batch = core.review(folder, undo)
+    if not undo and not batch.remaining:
+        pairs, identities = inspect_files(folder)
+    directories = core.snapshot(folder, pairs)
+    if directories[folder] != initial:
+        raise ValueError("整理目录已变化，请重新预览。")
+    return pairs, identities, directories, batch
+
+
+def inspect_files(folder):
     pairs = list(core.preview(folder, EXCLUDED))
     identities = []
     for source, _ in pairs:
@@ -73,32 +82,42 @@ def inspect_folder(folder, undo):
 
 
 def execute(folder, undo, plan, notify):
-    with core.directory_lock(folder):
-        return execute_locked(folder, undo, plan, notify)
+    with core.directory_lock(folder) as guard:
+        return execute_locked(folder, undo, plan, notify, guard)
 
 
-def execute_locked(folder, undo, plan, notify):
-    pairs, ids = plan
+def execute_locked(folder, undo, plan, notify, guard):
+    pairs, ids, directories, batch = plan
+    guard.prepare(folder, directories)
     core.check_directory(folder)
     # record() verifies every content digest before writing the batch.
-    changed = (inspect_folder(folder, True) != plan if undo
-               else list(core.preview(folder, EXCLUDED)) != pairs)
+    if undo:
+        changed = inspect_folder(folder, True) != plan
+    else:
+        pending, _, current = core.review(folder, False)
+        changed = pending or current != batch or list(core.preview(folder, EXCLUDED)) != pairs
     if changed:
         raise ValueError("预览后文件或目标路径发生变化，请重新预览。")
+    log = core.begin_batch(batch, undo)
     if not undo:
-        log, entries = core.record(folder, pairs, expected=ids,
+        log, entries = core.record(folder, pairs, guard, expected=ids,
                                    progress=lambda i, n: notify("校验", i, n))
         ids = [entry[2] for entry in entries]
     moved = 0
     try:
         for i, (source, target) in enumerate(pairs):
             notify("恢复" if undo else "整理", i, source.name)
-            core.move_one(source, target, ids[i])
+            core.move_one(source, target, ids[i], guard)
             moved += 1
     except Exception as exc:
+        message = core.interruption_message(source, target, moved, undo, exc)
         if not undo:
-            core.record_interruption(log, entries, moved)
-        raise RuntimeError(f"已移动 {moved} 个文件。请检查文件占用和访问权限后重新预览。\n{exc}") from exc
+            try:
+                core.record_interruption(log, entries, moved)
+            except (OSError, ValueError) as log_error:
+                message += f"\n中断记录写入失败，请勿重复操作。请核对实际文件位置和备份。\n{log_error}"
+        raise RuntimeError(message) from exc
+    core.finish_batch(log)
     return moved
 
 
@@ -410,6 +429,11 @@ class Desktop(tk.Tk):
                      lambda plan: self.show_plan(undo, plan))
 
     def show_plan(self, undo, plan):
+        batch = plan[3]
+        recovering = bool(batch.remaining)
+        if recovering:
+            undo = True
+            self.start.configure(text="确认恢复")
         self.restoring = undo
         self.plan = plan
         for src, dst in plan[0]:
@@ -420,7 +444,13 @@ class Desktop(tk.Tk):
             note = "撤销预览 · 请核对恢复路径，确认后才会移动文件。" if undo else "当前仅预览。已跳过隐藏、系统和点开头的文件。"
         else:
             note = "没有需要恢复的文件。" if undo else "没有可整理的顶层文件。隐藏、系统和点开头的文件会跳过。"
-        self.status.configure(text=note, fg=GRAY)
+        if recovering:
+            note = f"检测到未完成批次 · 记录 {batch.total} 个，待恢复 {len(self.rows)} 个。核对后点击确认恢复。"
+        elif batch.settled:
+            note = "上次中断时没有移动文件。撤销可能指向上一批，请核对清单。"
+        elif batch.recovery:
+            note = "上次恢复已全部到位。" + note
+        self.status.configure(text=note, fg="#b45309" if recovering else GRAY)
         self.draw()
 
     def run_job(self, label, task, success):
@@ -463,7 +493,7 @@ class Desktop(tk.Tk):
                 self.plan = None
                 self.rows = []
                 self.draw()
-                self.status.configure(text="操作中止，请核查提示并重新预览。", fg="#b42318")
+                self.status.configure(text="操作已停止。请保留文件和整理记录，按提示核查。", fg="#b42318")
                 messagebox.showerror("无法完成操作", value, parent=self)
             else:
                 success(value)
@@ -538,8 +568,12 @@ class Desktop(tk.Tk):
         undo = self.restoring
         action = "恢复" if undo else "整理"
         msg = f"{self.folder}\n\n将按预览路径移动 {len(self.rows)} 个文件。"
-        if not undo:
-            msg += "\n本次将成为最近一次可撤销的整理。"
+        if undo:
+            if self.plan[3].remaining:
+                msg += "\n检测到未完成批次。本次只恢复清单中仍待恢复的文件。"
+            msg += "\n请核对原位置。取消不会移动文件。"
+        else:
+            msg += "\n整理会移动原文件。请先单独备份重要资料。\n本次将成为最近一次可撤销的整理。"
         if not messagebox.askokcancel("确认"+action, msg, parent=self, default="cancel"):
             return
         plan = self.plan

@@ -161,6 +161,8 @@ class GUI(unittest.TestCase):
  def test_locked_first(self):
     self.batch();p=self.put('c.txt');self.click(a.refresh)
     with p.open('rb'):self.click(a.start,'已移动 0')
+    self.assertIn('上一批',self.showerror.call_args.args[1])
+    self.assertIn('占用',self.showerror.call_args.args[1])
     self.click(a.undo);self.click(a.start)
     for n in ['a.pdf','b.jpg','c.txt']:self.assertEqual((self.r/n).read_bytes(),b'abc')
  def test_lock_second(self):
@@ -170,13 +172,67 @@ class GUI(unittest.TestCase):
  def test_restore_retry(self):
     self.batch();self.click(a.undo)
     with (self.r/'图片/b.jpg').open('rb'):self.click(a.start,'已移动 1')
+    self.assertIn('只确认仍待恢复',self.showerror.call_args.args[1])
     self.click(a.undo);self.assertEqual(len(a.rows),1);self.click(a.start);self.assertTrue((self.r/'b.jpg').exists())
+ def test_reopen_interrupted_batch_requires_confirmation(self):
+    self.put('a.jpg');p=self.put('b.mp3');self.click(a.choose)
+    with p.open('rb'):self.click(a.start,'已移动 1')
+    before=self.snap()
+    self.click(a.choose)
+    self.assertTrue(a.restoring)
+    self.assertEqual(a.start.cget('text'),'确认恢复')
+    self.assertIn('待恢复 1',a.status.cget('text'))
+    self.askokcancel.return_value=False
+    self.click(a.start)
+    self.assertIn('本次只恢复清单',self.askokcancel.call_args.args[1])
+    self.assertEqual(self.snap(),before)
+    self.askokcancel.return_value=True
+    self.click(a.start)
+    self.assertEqual((self.r/'a.jpg').read_bytes(),b'abc')
+    self.assertEqual(p.read_bytes(),b'abc')
+    self.click(a.refresh)
+    self.assertFalse(a.restoring)
  def test_badlog(self):
     self.batch();p=next((self.r/'.filesorter').glob('*.json'))
-    data=json.loads(p.read_text(encoding='utf8'));data['version']=1
+    data=json.loads(p.read_text(encoding='utf8'));data['version']=1;data.pop('checksum')
     for item in data['files']:item[2].pop()
     p.write_text(json.dumps(data));s=self.snap();self.click(a.undo,'旧版');self.assertEqual(s,self.snap())
     p.write_text('{');s=self.snap();self.click(a.undo,'');self.assertEqual(s,self.snap())
+ def test_record_damage_after_preview(self):
+    self.batch();self.click(a.undo)
+    p=next((self.r/'.filesorter').glob('*.json'))
+    data=json.loads(p.read_text(encoding='utf8'))
+    data['files'].pop()
+    p.write_text(json.dumps(data),encoding='utf8')
+    before=self.snap();self.click(a.start,'完整性')
+    self.assertIn('请勿手改记录',self.showerror.call_args.args[1])
+    self.assertEqual(self.snap(),before)
+    self.assertEqual(a.start.cget('state'),'disabled')
+ def test_v2_restore(self):
+    self.batch()
+    p=next((self.r/'.filesorter').glob('*.json'))
+    data=json.loads(p.read_text(encoding='utf8'))
+    data.pop('checksum');data['version']=2
+    p.write_text(json.dumps(data),encoding='utf8')
+    self.click(a.undo);self.click(a.start)
+    for name in ('a.pdf','b.jpg'):
+        self.assertEqual((self.r/name).read_bytes(),b'abc')
+ def test_backup_reminder_before_sort(self):
+    self.put('a.txt');self.click(a.choose)
+    before=self.snap();self.askokcancel.return_value=False
+    self.click(a.start)
+    self.assertIn('单独备份',self.askokcancel.call_args.args[1])
+    self.assertEqual(before,self.snap())
+ def test_v1_after_undo_preview(self):
+    self.batch();self.click(a.undo)
+    p=next((self.r/'.filesorter').glob('*.json'))
+    data=json.loads(p.read_text(encoding='utf8'))
+    data.pop('checksum');data['version']=1
+    for item in data['files']:item[2].pop()
+    p.write_text(json.dumps(data),encoding='utf8')
+    before=self.snap();self.click(a.start,'人工核查')
+    self.assertEqual(before,self.snap())
+    self.assertEqual(a.start.cget('state'),'disabled')
  def test_block(self):
     self.put('图片');self.put('a.jpg');s=self.snap();self.click(a.choose,'占用');self.assertEqual(s,self.snap())
  def test_protected_location(self):

@@ -1,6 +1,6 @@
 ![FileSorter · Preview, sort and undo on Windows](assets/banner-en.png)
 
-<img src="assets/status.png" width="340" alt="0.1.0-beta · Windows x64 · MIT license">
+**v0.2.0-beta (unreleased)** · Windows x64 · [MIT license](LICENSE)
 
 [简体中文](README.md) · [User guide (Chinese)](docs/使用说明.md) · [Test results (Chinese)](docs/testing.md)
 
@@ -11,6 +11,8 @@
 FileSorter organizes loose files in a Windows folder by extension. Preview each destination before moving anything, then undo the most recent batch if needed. Files already inside subfolders stay where they are.
 
 FileSorter runs locally and works offline. The interface, command output and category folder names are in Chinese.
+
+This guide covers the v0.2.0-beta development build. The published [v0.1.0-beta](https://github.com/GinkgoCode/FileSorter/releases/tag/v0.1.0-beta) predates the interruption checks and v3 records described below.
 
 ## Get started
 
@@ -40,11 +42,18 @@ Select the same folder, click **撤销上次整理** (Preview undo), check the p
 
 If a file changed, disappeared, was replaced or has another file occupying its original location, check the reported path before retrying. An interrupted operation can leave some files already moved.
 
+### After an interruption
+
+Select the **original top-level folder** again. If you see **待恢复** (Pending restore), review each destination before clicking **确认恢复** (Restore). Canceling leaves all files in place. If the interrupted sort moved zero files, Undo may refer to the previous batch.
+
+If a file is in use, save your work, close the document and preview again. If a record is damaged or the locations are unclear, keep all files and the `.filesorter` directory intact. Compare both locations with a separate backup before making changes.
+
 ## Scope and limits
 
 - Only top-level files are sorted. Destinations are 图片 (images), 文档 (documents), 视频 (videos), 音频 (audio), 压缩包 (archives) and 其他 (other).
 - FileSorter skips hidden files, system files, dotfiles, symbolic links and other reparse points. It rejects drive roots, the current user's home directory and protected system locations.
 - Desktop previews read file contents to compute SHA-256 hashes. Large folders can take time.
+- A batch can contain up to 10,000 files. Each record must fit within 4 MiB. This build supports v2 and v3 records and rejects v1 records because they lack file hashes. Use this development build to undo a batch it saved in v3 format.
 - FileSorter prevents simultaneous writes to the same folder by its own instances on one PC. Other applications or computers can still change files.
 
 ## Command-line previews
@@ -56,4 +65,4 @@ py -3.14 src/filesorter.py "D:\Example\Downloads" --dry-run
 py -3.14 src/filesorter.py "D:\Example\Downloads" --undo
 ```
 
-Adding `--yes` executes immediately using a fresh scan. A previous preview does not freeze the file list. See the [build instructions](docs/构建说明.txt) for the Windows packaging commands.
+Adding `--yes` executes immediately using a fresh scan. A previous preview does not freeze the file list. When recovery is pending, preview with `--undo` first. Use `--undo --yes` only after checking the paths. See the [build instructions](docs/构建说明.txt) for the Windows packaging commands.

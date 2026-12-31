@@ -1,5 +1,9 @@
 FileSorter 开发者说明
 
+当前开发版本为 0.2.0-beta（未发布），作者为 GinkgoCode。运行 py -3.14 src/filesorter.py --version 核对版本。
+Windows 版本资源从 src/filesorter.py 读取 VERSION 和 AUTHOR。预期文件版本和产品版本为 0.2.0-beta，
+数字版本为 0.2.0.0，CompanyName 为 GinkgoCode。构建后需对照实际 EXE 属性复核。
+
 本仓库仅提供源码。运行源码无需打包。Windows 候选版曾触发 360 勒索软件告警，原因尚未查明。请先阅读 docs/testing.md。以下步骤用于开发者复核构建，请从项目根目录打开 PowerShell。
 本次使用 64 位 Python 3.14.6 和 Tcl/Tk 8.6.15。以下命令使用独立虚拟环境。
 
