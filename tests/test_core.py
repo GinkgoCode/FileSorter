@@ -5,6 +5,7 @@ HERE = Path(__file__).resolve().parent
 SRC = HERE.parent / "src"
 sys.path.insert(0, str(SRC))
 import filesorter as core
+from core import history, integrity
 script = SRC / "filesorter.py"
 class Tests(unittest.TestCase):
  def setUp(self):
@@ -44,7 +45,11 @@ class Tests(unittest.TestCase):
     self.put('子目录/a.jpg')
     exe=self.r/script.name
     shutil.copyfile(script,exe)
+    for package in ('core','platforms'):
+        shutil.copytree(SRC/package,self.r/package,ignore=shutil.ignore_patterns('__pycache__'))
     self.unchanged('--yes',exe=exe)
+    for package in ('core','platforms'):
+        self.assertIn('共 0 个文件',self.unchanged(str(self.r/package),folder=False,exe=exe))
  def test_roundtrip(self):
     files={'甲.JpG':'图片','音 乐.MP3':'音频','a.mp4':'视频','b.tar.gz':'压缩包','报表.xlsx':'文档','未知.xyz':'其他','README':'其他'}
     env=self.put('.env',b'keep')
@@ -166,10 +171,10 @@ class Extra(Tests):
  def test_record_write_limits(self):
     f=self.r/'batch-1.pending'
     with self.assertRaisesRegex(ValueError,'分批'):
-        core.save_plan(f,[None]*(core.MAX_RECORD_FILES+1))
-    with patch.object(core,'MAX_RECORD_BYTES',32):
+        core.save_plan(f,[None]*(core.MAX_RECORD_FILES+1),guard=None)
+    with patch.object(history,'MAX_RECORD_BYTES',32):
         with self.assertRaisesRegex(ValueError,'MiB'):
-            core.save_plan(f,[['a.txt','文档\\a.txt',[]]])
+            core.save_plan(f,[['a.txt','文档\\a.txt',[]]],guard=None)
     self.assertFalse(list(self.r.iterdir()))
  def test_record_strict_json(self):
     self.batch()
@@ -190,7 +195,7 @@ class Extra(Tests):
                 '图片\\b (0).jpg','图片\\b.jpg.','图片\\b.jpg\0','图片\\\ud800'):
         d['files'][1][1]=bad
         f.write_text(json.dumps(d),encoding='utf8')
-        with self.subTest(path=repr(bad)),patch.object(core,'fingerprint',side_effect=AssertionError):
+        with self.subTest(path=repr(bad)),patch.object(integrity,'fingerprint',side_effect=AssertionError):
             with self.assertRaises(ValueError):
                 core.review(self.r,True)
  def test_record_invalid_identity(self):
@@ -214,7 +219,7 @@ class Extra(Tests):
     _,_,batch=core.review(self.r,True)
     f.write_bytes(core.plan_bytes(d)+b' ')
     with self.assertRaisesRegex(ValueError,'重新预览'):
-        core.begin_batch(batch,True)
+        core.begin_batch(batch,True,guard=None)
     self.assertTrue(f.exists())
  def test_v2_undo_compatibility(self):
     self.batch()

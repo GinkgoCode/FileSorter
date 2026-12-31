@@ -1,4 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
+import sys
 from pathlib import Path
 from runpy import run_path
 from PyInstaller.utils.win32.versioninfo import (
@@ -9,7 +10,12 @@ from PyInstaller.utils.win32.versioninfo import (
 resources = Path(SPECPATH).resolve()
 src = resources.parent / "src"
 app_icon = str(resources / "FileSorter.ico")
-meta = run_path(str(src / "filesorter.py"))
+# run_path loads the CLI before Analysis sets up pathex.
+sys.path.insert(0, str(src))
+try:
+    meta = run_path(str(src / "filesorter.py"))
+finally:
+    sys.path.pop(0)
 version = meta["VERSION"]
 numbers = tuple(map(int, version.split("-")[0].split("."))) + (0,)
 resource = VSVersionInfo(

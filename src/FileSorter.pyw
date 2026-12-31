@@ -88,7 +88,7 @@ def execute(folder, undo, plan, notify):
 
 def execute_locked(folder, undo, plan, notify, guard):
     pairs, ids, directories, batch = plan
-    guard.prepare(folder, directories)
+    guard.prepare(directories)
     core.check_directory(folder)
     # record() verifies every content digest before writing the batch.
     if undo:
@@ -98,7 +98,7 @@ def execute_locked(folder, undo, plan, notify, guard):
         changed = pending or current != batch or list(core.preview(folder, EXCLUDED)) != pairs
     if changed:
         raise ValueError("预览后文件或目标路径发生变化，请重新预览。")
-    log = core.begin_batch(batch, undo)
+    log = core.begin_batch(batch, undo, guard)
     if not undo:
         log, entries = core.record(folder, pairs, guard, expected=ids,
                                    progress=lambda i, n: notify("校验", i, n))
@@ -113,11 +113,11 @@ def execute_locked(folder, undo, plan, notify, guard):
         message = core.interruption_message(source, target, moved, undo, exc)
         if not undo:
             try:
-                core.record_interruption(log, entries, moved)
+                core.record_interruption(log, entries, moved, guard)
             except (OSError, ValueError) as log_error:
                 message += f"\n中断记录写入失败，请勿重复操作。请核对实际文件位置和备份。\n{log_error}"
         raise RuntimeError(message) from exc
-    core.finish_batch(log)
+    core.finish_batch(log, guard)
     return moved
 
 

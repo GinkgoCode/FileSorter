@@ -13,6 +13,7 @@ py -3.14 -m venv .venv
 
 输出为 dist\FileSorter.exe。packaging\FileSorter.ico 是打包资源，请与 spec 文件放在一起。
 src\FileSorter.pyw 是图形界面入口，src\filesorter.py 是整理引擎及命令行入口。
+从源码运行时请保留完整的 src 目录，包括 platforms 子目录。单独复制入口脚本无法运行。
 
 在 Windows 桌面环境中运行源码测试
 .\.venv\Scripts\python.exe -X utf8 -B tests\test_core.py

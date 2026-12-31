@@ -14,6 +14,7 @@ HERE = Path(__file__).resolve().parent
 SRC = HERE.parent / "src"
 sys.path.insert(0, str(SRC))
 import filesorter as core
+from platforms import windows
 GUI = runpy.run_path(str(SRC / "FileSorter.pyw"))
 CHILD = """
 import filesorter as core, sys, runpy
@@ -61,8 +62,11 @@ class DirectoryLocks(unittest.TestCase):
     @contextmanager
     def paused(self, mode):
         marker = self.root / "ready"
+        # A Windows venv launcher can outlive or detach from the writer on kill().
+        # Start the interpreter itself so the crash leaves the batch unfinished.
+        interpreter = getattr(sys, "_base_executable", None) or sys.executable
         proc = subprocess.Popen(
-            [sys.executable, "-B", "-c", CHILD, mode, str(self.folder), str(marker)],
+            [interpreter, "-B", "-c", CHILD, mode, str(self.folder), str(marker)],
             cwd=SRC, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         try:
             deadline = time.monotonic() + 10
@@ -170,6 +174,7 @@ class DirectoryLocks(unittest.TestCase):
         self.cli("--yes")
         with self.paused("undo-after"):
             pass
+        self.assertEqual(len(list((self.folder / ".filesorter").glob("*.restoring"))), 1)
         self.assertIn("已全部到位", self.cli("--undo"))
         self.assertEqual((self.folder / "doc.txt").read_bytes(), b"sample")
         self.cli("--yes")
@@ -178,6 +183,7 @@ class DirectoryLocks(unittest.TestCase):
     def test_interrupted_move_conflict_stops_recovery(self):
         with self.paused("sort-after"):
             pass
+        self.assertEqual(len(list((self.folder / ".filesorter").glob("*.pending"))), 1)
         original = self.folder / "doc.txt"
         original.write_bytes(b"other")
         with self.assertRaisesRegex(ValueError, "占用"):
@@ -218,7 +224,7 @@ class DirectoryLocks(unittest.TestCase):
         source = self.folder / "doc.txt"
         category = self.folder / "文档"
         plan = GUI["inspect_folder"](self.folder, False)
-        original = core.rename_handle
+        original = windows.rename_handle
 
         def check(handle, target):
             with self.assertRaises(PermissionError):
@@ -229,20 +235,20 @@ class DirectoryLocks(unittest.TestCase):
                     path.rename(path.with_name("replaced"))
             original(handle, target)
 
-        with patch.object(core, "rename_handle", check):
+        with patch.object(windows, "rename_handle", check):
             GUI["execute"](self.folder, False, plan, lambda *args: None)
         self.assertEqual((category / "doc.txt").read_bytes(), b"sample")
         self.cli("--undo", "--yes")
 
     def test_late_conflict_does_not_overwrite(self):
         plan = GUI["inspect_folder"](self.folder, False)
-        original = core.rename_handle
+        original = windows.rename_handle
 
         def concurrent_create(handle, target):
             target.write_bytes(b"keep")
             original(handle, target)
 
-        with patch.object(core, "rename_handle", concurrent_create):
+        with patch.object(windows, "rename_handle", concurrent_create):
             with self.assertRaisesRegex(RuntimeError, "已移动 0"):
                 GUI["execute"](self.folder, False, plan, lambda *args: None)
         self.assertEqual((self.folder / "文档/doc.txt").read_bytes(), b"keep")

@@ -1,0 +1,29 @@
+"""Fingerprint ordinary files using the caller's platform policy."""
+
+import hashlib
+import re
+
+from platforms.base import FilePlatform
+
+
+def fingerprint(platform: FilePlatform, path):
+    before = platform.file_info(path)
+    if before is None:
+        return before
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    if platform.file_info(path) != before:
+        raise ValueError(f"校验期间文件发生变化，请关闭编辑程序后重试：{path}")
+    return before + [digest.hexdigest()]
+
+
+def validate_identity(identity):
+    if (not isinstance(identity, list) or len(identity) != 5
+            or any(type(v) is not int for v in identity[:4])
+            or not 0 <= identity[0] < 2**64 or not 0 <= identity[1] < 2**128
+            or not 0 <= identity[2] < 2**63 or not -(2**71) <= identity[3] < 2**71
+            or not isinstance(identity[4], str)
+            or not re.fullmatch("[0-9a-f]{64}", identity[4])):
+        raise ValueError("整理记录中的文件标识或内容摘要无效。")
