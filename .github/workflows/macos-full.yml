@@ -1,0 +1,146 @@
+name: FileSorter macOS full acceptance d362411
+
+on:
+  push:
+    branches: [build/macos-check-d362411]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  PYTHONDONTWRITEBYTECODE: "1"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  PIP_NO_CACHE_DIR: "1"
+  ARCHIVE: FileSorter-macOS-universal2-full-d362411.zip
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 25
+    outputs:
+      checksum: ${{ steps.archive.outputs.checksum }}
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Check tested source and build inputs
+        run: git diff --exit-code d3624119e86ef4c9933694783036d8b0266e0df4 HEAD -- src packaging LICENSE licenses .github/ci/macos-requirements.txt
+
+      - name: Verify and install the Python.org universal2 runtime
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          pkg=python-3.14.11-macos11.pkg
+          curl --fail --silent --show-error --retry 3 --proto '=https' \
+            "https://www.python.org/ftp/python/3.14.11/$pkg" -o "$pkg"
+          echo "ce89b7aaf6567e80fb08ff2e99626c5779ebf40cba81bcae477060a4b7eefbf9  $pkg" | shasum -a 256 -c -
+          /usr/sbin/pkgutil --check-signature "$pkg"
+          sudo /usr/sbin/installer -pkg "$PWD/$pkg" -target /
+          py=/Library/Frameworks/Python.framework/Versions/3.14/bin/python3.14
+          "$py" -I -c 'import sys; assert sys.version_info[:3] == (3, 14, 11)'
+          "$py" -I -m venv "$RUNNER_TEMP/venv"
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+
+      - name: Install locked build dependencies and check native imports
+        run: |
+          set -euo pipefail
+          python -I -m pip install --only-binary=:all: --require-hashes -r packaging/requirements-macos.txt
+          python -I -m pip check
+          python -I -c 'import tkinter, objc, Foundation, Security, LocalAuthentication, PyInstaller'
+
+      - name: Build the full app and check both architectures
+        run: |
+          set -euo pipefail
+          python -I -m PyInstaller --clean --noconfirm packaging/FileSorter-macOS.spec -- --full
+          pyi-archive_viewer --list --brief dist/FileSorter.app/Contents/MacOS/FileSorter > "$RUNNER_TEMP/contents"
+          grep -w macos_full "$RUNNER_TEMP/contents"
+          cmp packaging/FileSorter.icns dist/FileSorter.app/Contents/Resources/FileSorter.icns
+
+      - name: Preserve bundle permissions and symlinks in ZIP
+        id: archive
+        run: |
+          set -euo pipefail
+          python -I .github/ci/check_minos.py
+          cd dist
+          /usr/bin/codesign --verify --deep --strict FileSorter.app
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent FileSorter.app "$ARCHIVE"
+          shasum -a 256 "$ARCHIVE" > "$ARCHIVE.sha256"
+          echo "checksum=$(cut -d ' ' -f1 "$ARCHIVE.sha256")" >> "$GITHUB_OUTPUT"
+          echo "Full acceptance build, ad hoc signed only. No Developer ID or notarization." >> "$GITHUB_STEP_SUMMARY"
+          cat "$ARCHIVE.sha256" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Store test bundle for seven days
+        id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: FileSorter-macOS-full-d362411-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            dist/${{ env.ARCHIVE }}
+            dist/${{ env.ARCHIVE }}.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  verify:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x86_64
+          - runner: macos-26
+            arch: arm64
+          - runner: macos-26-intel
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact }}
+          merge-multiple: true
+
+      - name: Verify the identical archive on each native host
+        env:
+          EXPECTED: ${{ needs.build.outputs.checksum }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "$ARCH"
+          test -n "$EXPECTED"
+          echo "$EXPECTED  $ARCHIVE" | shasum -a 256 -c -
+          shasum -a 256 -c "$ARCHIVE.sha256"
+          /usr/bin/ditto -x -k "$ARCHIVE" .
+          app=FileSorter.app
+          exe="$app/Contents/MacOS/FileSorter"
+          plist="$app/Contents/Info.plist"
+          test -x "$exe"
+          test -s "$app/Contents/Resources/FileSorter.icns"
+          test "$(plutil -extract CFBundleIdentifier raw "$plist")" = io.github.ginkgocode.filesorter
+          test "$(plutil -extract CFBundleExecutable raw "$plist")" = FileSorter
+          /usr/bin/lipo "$exe" -verify_arch arm64 x86_64
+          /usr/bin/codesign --verify --deep --strict --all-architectures "$app"
+          plutil -extract CFBundleGetInfoString raw "$plist" | grep -F '整理与撤销'
+          cmp packaging/FileSorter.icns "$app/Contents/Resources/FileSorter.icns"
+          echo "OS version $(sw_vers -productVersion) $ARCH"
+          test "$(plutil -extract CFBundleVersion raw "$plist")" = 0.2.0
+          test "$(plutil -extract CFBundleShortVersionString raw "$plist")" = 0.2.0
+          for f in LICENSE licenses/OpenSSL.txt licenses/PyInstaller.txt licenses/macos/*; do
+            cmp "$f" "$app/Contents/Resources/Notices/$f"
+          done
+          echo "Notices matched"
+          clang -fobjc-arc -framework Cocoa -framework CoreGraphics .github/ci/launch.m -o "$RUNNER_TEMP/launch"
+          "$RUNNER_TEMP/launch" "$PWD/$exe"
+          echo "Verified and launched full bundle on $ARCH: $EXPECTED" | tee -a "$GITHUB_STEP_SUMMARY"
