@@ -1,22 +1,55 @@
-![FileSorter · Windows 文件整理助手](assets/banner.png)
+![FileSorter 文件整理助手，适用于 Windows 和 macOS](assets/banner.png)
 
-**开发版 v0.2.0-beta（未发布）** · Windows x64 · macOS（Apple 芯片 / Intel，测试中） · [MIT 许可证](LICENSE)
+[![开发版 v0.2.0-beta](https://img.shields.io/badge/dev-v0.2.0--beta-6554C0)](CHANGELOG.md)
+[![Windows x64](https://img.shields.io/badge/Windows-x64-1267C4)](docs/使用说明.md)
+[![macOS Apple 芯片与 Intel](https://img.shields.io/badge/macOS-Apple%20Silicon%20%2F%20Intel-343C50)](docs/macos.md)
+[![开发分支跨平台测试](https://github.com/GinkgoCode/FileSorter/actions/workflows/platform-tests.yml/badge.svg?branch=feature%2Fmacos-support)](https://github.com/GinkgoCode/FileSorter/actions/workflows/platform-tests.yml?query=branch%3Afeature%2Fmacos-support)
+[![MIT 许可证](https://img.shields.io/badge/license-MIT-117864)](LICENSE)
 
-[English](README.en.md) · [使用说明](docs/使用说明.md) · [测试记录](docs/testing.md) · [构建说明](docs/构建说明.txt)
-
-[更新记录](CHANGELOG.md) · [贡献指南](CONTRIBUTING.md) · [MIT 许可证](LICENSE) · [第三方声明](THIRD_PARTY_NOTICES.md)
+**简体中文** · [English](README.en.md)<br/>
+[下载与安装](#下载与安装) · [快速上手](#快速上手) · [撤销与恢复](#撤销与恢复)
 
 # FileSorter
 
-下载文件夹里混着照片、表格和压缩包？选一个文件夹，FileSorter 会列出每个文件要去哪里。核对后再确认移动，之后还能撤销最近一次整理。
+下载文件夹里混着照片、表格和压缩包？用 FileSorter 选中这个文件夹，先看每个文件将移到哪里，确认后再整理。已有子文件夹里的内容保持原位。
 
-程序使用中文界面，在本机运行，无需联网。只整理所选文件夹的第一层，已有子文件夹里的文件留在原处。
+- **按类型归类**　根据扩展名，把顶层文件分到图片、文档、视频、音频、压缩包和其他六类。
+- **保留同名文件**　如果目标位置已有 `旅行照片.jpg`，新照片会自动改名为 `旅行照片 (1).jpg`。预览时就能看到新名字。
+- **撤销最近一批**　重启后也能查看恢复清单。文件内容发生变化或原位置被占用时，程序会停止并提示检查。
 
-本文介绍 v0.2.0-beta 开发版。已发布的 [v0.1.0-beta](https://github.com/GinkgoCode/FileSorter/releases/tag/v0.1.0-beta) 不支持下文的中断检测和 v3 记录。
+界面为中文。整理和撤销都在本机完成，无需联网。
 
-## macOS 桌面版（测试中）
+## 下载与安装
 
-请使用 [feature/macos-support 分支](https://github.com/GinkgoCode/FileSorter/tree/feature/macos-support)的完整源码。安装带 Tk 的标准版 Python 3.14，在项目根目录打开终端运行以下命令。
+**[下载 Windows 和 macOS 共用的开发版源码 ZIP](https://github.com/GinkgoCode/FileSorter/archive/d3624119e86ef4c9933694783036d8b0266e0df4.zip)** · [查看对应的测试结果](https://github.com/GinkgoCode/FileSorter/actions/runs/53154971584)
+
+这是已测试的 `v0.2.0-beta` 开发快照，需用 Python 启动。当前没有正式发布的 Windows EXE 或 Mac 应用。
+
+| 平台 | 可用功能 | 使用指南 |
+| --- | --- | --- |
+| Windows x64 | 桌面版与命令行，支持预览、整理和撤销 | [Windows 使用说明](docs/使用说明.md) |
+| macOS · Apple 芯片 / Intel | 桌面版测试中，支持预览、整理和撤销 | [Mac 使用说明](docs/macos.md) |
+
+[已发布的 v0.1.0-beta](https://github.com/GinkgoCode/FileSorter/releases/tag/v0.1.0-beta) 仅提供 Windows 源码，不含 Mac 支持、新版中断检测和 v3 记录支持。
+
+> [!WARNING]
+> Windows 候选 EXE 曾在移动文件时触发 360 勒索软件告警，原因尚未确认。请保留安全防护。[查看测试记录](docs/testing.md)
+>
+> **整理会移动原文件。** 请先备份重要资料，用副本试一次。
+
+安装带 Tk 的标准版 Python 3.14，完整解压源码。在包含 `README.md` 的文件夹中，按系统选择下面一组命令。
+
+### Windows
+
+在 PowerShell 中运行以下命令。桌面版无需安装打包工具。
+
+```powershell
+py -3.14 src/FileSorter.pyw
+```
+
+### macOS
+
+在终端中依次运行以下命令。首次安装依赖需要联网，之后只需运行最后一行。
 
 ```sh
 python3.14 -m venv .venv
@@ -24,59 +57,60 @@ python3.14 -m venv .venv
 .venv/bin/python src/FileSorter.pyw
 ```
 
-标题显示“文件整理助手”时，可预览、整理和撤销。只读预览包不能移动文件。请先在个人主目录下新建本地文件夹，用副本测试。Mac 使用本机用户密钥和 v4 记录，无法与 Windows 互相撤销。请查看 [Mac 使用与恢复说明](docs/macos.md)。
+请在个人主目录下选择普通本地子文件夹，避开 iCloud、其他同步目录、网络共享和外接盘。窗口标题为“文件整理助手”时可以整理和撤销。“只读预览”版只能查看分类结果。
 
-目前没有正式发布的 Mac 安装包。下文截图来自 Windows。
+Mac 通用测试包已在 macOS 15.8.3 和 26.7.3 的 Apple 芯片及 Intel 环境中[验证启动](https://github.com/GinkgoCode/FileSorter/actions/runs/53155768908)。更早系统的兼容性尚未确认。测试包未使用 Developer ID 分发签名，也未经过 Apple 公证。
 
-## Windows 源码启动
+## 快速上手
 
-**当前仅提供源码，不提供 EXE。** 测试 Windows 候选版本时，360 在整理文件期间发出勒索软件告警，原因尚未确认。详见[测试记录](docs/testing.md)。请保留安全防护，先用文件副本测试。
+1. 在空文件夹里放几份文件副本。点击 **选择文件夹**，等分类预览完成。
+2. 核对 **目标路径** 和 **状态**。点击任意一行可查看完整路径，留意标有“同名改名”的文件。
+3. 点击 **开始整理**，在弹窗中确认。完成后检查已移动的数量和分类文件夹。
 
-在 Windows 上安装带 Tk 的 Python 3.14。下载并解压完整源码，或克隆仓库。在包含 `README.md` 的目录打开 PowerShell，运行以下命令即可打开图形界面，无需安装打包依赖。
+![Windows 桌面版预览，旅行照片因目标位置已有同名文件而自动编号](assets/screenshots/preview.png)
 
-```powershell
-py -3.14 src/FileSorter.pyw
-```
+[查看整理结果](assets/screenshots/sorted.png) · [查看撤销结果](assets/screenshots/undo.png) · 截图来自 Windows 桌面版
 
-## 第一次整理
+## 撤销与恢复
 
-建议先用几个文件的副本试一遍。**整理会移动原文件**，重要资料请另行备份。
+重新选择**原来的顶层文件夹**，点击 **撤销上次整理**。核对每条恢复路径，再点击 **确认恢复** 并确认。恢复后会保留空的分类文件夹。
 
-1. 点击 **选择文件夹**，等待分类预览。点击任意一行可查看完整路径。
-2. 检查 **目标路径**。例如，已有 `图片\旅行照片.jpg` 时，新照片会改名为 `图片\旅行照片 (1).jpg`，原照片保留。
-3. 点击 **开始整理**，在弹窗中确认。完成后，检查状态栏中的文件数量。
+请保留整理目录中的 `.filesorter`。它保存操作记录和文件摘要，不含文件备份，无法找回已删除的内容。
 
-![整理前，旅行照片被标记为同名改名](assets/screenshots/preview.png)
+| 遇到的情况 | 建议操作 |
+| --- | --- |
+| 提示文件已变化、被替换或移走 | 保留现有文件，对照备份检查。不要为通过校验而反复修改文件。 |
+| 原位置已被占用 | 先核对两份文件，妥善保存占用原位置的文件，再重新预览。 |
+| 整理或恢复中断 | 重新选择原目录。若出现“待恢复”清单，逐项核对后再确认。取消不会移动文件。若本次移动了 0 个文件，撤销可能指向上一批。 |
+| 文件被占用或记录损坏 | 保存并关闭占用文件的程序后重试。若记录损坏，请保留文件和记录，对照备份核查。 |
 
-[查看整理完成截图](assets/screenshots/sorted.png) · [查看撤销完成截图](assets/screenshots/undo.png)
+**Mac 用户**还需保留 `~/Library/Application Support/FileSorter/history.key`。请勿删除、替换或分享此密钥。Mac 使用 v4 记录，请在原 Mac 的原账户中恢复。Windows 和 macOS 不能互相撤销。
 
-## 需要撤销时
+<details>
+<summary>查看目录限制与记录兼容性</summary>
 
-重新选择同一个文件夹，点击 **撤销上次整理**，核对恢复路径，再点击 **确认恢复** 并确认。请保留目录中的 `.filesorter` 记录。撤销只针对最近一批，恢复后会保留空文件夹。
-
-如果文件已被修改、替换、移走，或者原位置被其他文件占用，程序会停止并提示检查。记录里没有文件副本，无法用它找回已删除的内容。
-
-### 整理或恢复突然中断
-
-重新选择**原来的顶层文件夹**。如果出现 **待恢复** 清单，先核对每一行的目标路径，再点 **确认恢复**。取消不会移动文件。若本次整理移动了 0 个文件，撤销可能指向上一批。
-
-如果文件被占用，请保存并关闭相关文档后重新预览。如果记录损坏或位置不明，请保留现有文件和 `.filesorter`，对照独立备份核查。[查看中断处理和记录兼容性](docs/使用说明.md)
-
-## 范围与限制
-
-- 按扩展名分到图片、文档、视频、音频、压缩包和其他六类。详见[完整分类表](docs/使用说明.md)。
-- Windows 跳过隐藏文件、系统文件、点开头的文件、符号链接和其他重解析点。盘符根目录、当前用户主目录和受保护的系统目录不可选。
 - 桌面版预览会读取文件并计算 SHA-256。大文件较多时，请等待校验完成。
-- Windows 每批最多 10,000 个文件，每份记录最大 4 MiB。开发版支持撤销 v2、v3 记录，拒绝缺少文件摘要的 v1 记录。请用当前开发版恢复它生成的 v3 记录。
-- 同一台电脑上的 FileSorter 实例不能同时写入同一目录。其他软件和另一台电脑仍能修改文件。操作中断时，部分文件可能已经移动。
+- 同一台电脑的多个 FileSorter 实例不能同时写入同一目录。其他软件或其他电脑仍可能修改文件。
+- Windows 会跳过隐藏文件、系统文件、点开头的文件、符号链接和其他重解析点。不能选择盘符根目录、用户主目录或受保护的系统目录。
+- Windows 每批最多 10,000 个文件，单份记录最大 4 MiB。开发版支持撤销 v2、v3 记录，拒绝缺少文件摘要的 v1 记录。请用生成 v3 记录的开发版恢复该批文件。
+- 更多细节见 [Windows 分类与恢复说明](docs/使用说明.md)和 [Mac 目录与恢复说明](docs/macos.md)。
 
-## Windows 命令行预览
+</details>
 
-也可以使用命令行。将示例路径换成自己的文件夹。以下两条命令都只预览。
+<details>
+<summary>使用 Windows 命令行预览</summary>
+
+将示例路径换成自己的文件夹。第一条命令预览分类，第二条预览撤销。
 
 ```powershell
 py -3.14 src/filesorter.py "D:\示例\下载" --dry-run
 py -3.14 src/filesorter.py "D:\示例\下载" --undo
 ```
 
-加上 `--yes` 会直接执行，命令行会重新扫描当前目录。请先阅读[命令行示例和中断处理](docs/使用说明.md)。自行打包请参考[构建说明](docs/构建说明.txt)。
+加上 `--yes` 会直接执行。命令行会重新扫描当前目录，预览后文件列表仍可能变化。请先阅读[命令行示例和中断处理](docs/使用说明.md)。
+
+</details>
+
+## 项目资料
+
+[更新记录](CHANGELOG.md) · [测试记录](docs/testing.md) · [构建说明](docs/构建说明.txt) · [贡献指南](CONTRIBUTING.md) · [MIT 许可证](LICENSE) · [第三方声明](THIRD_PARTY_NOTICES.md)
