@@ -135,8 +135,28 @@ class GUI(unittest.TestCase):
     a.geometry('%dx%d'%a.minsize());a.update()
     name='报告及附件'*9+'.txt'
     self.put(name);self.click(a.choose)
-    self.assertIn('…',a.path.get())
-    self.assertTrue(a.path.get().endswith(self.r.name))
+    # Exercise both display modes regardless of the checkout directory length.
+    width=a.path_label.winfo_width()-a.px(10)
+    font=a.font(16)
+    short=Path('C:/')/self.r.name
+    self.assertLessEqual(font.measure(str(short)),width)
+    long=short
+    while font.measure(str(long))<=width:
+        long=long.parent/'示例目录'/long.name
+    try:
+        for folder in (short,long):
+            with self.subTest(folder=folder),patch.object(a,'folder',folder):
+                a.update_path()
+                shown=a.path.get()
+                if folder==short:
+                    self.assertEqual(shown,str(short))
+                else:
+                    self.assertIn('…',shown)
+                    self.assertTrue(shown.endswith(folder.name))
+                    self.assertLessEqual(font.measure(shown),width)
+                self.assertEqual(a.full_paths(None),str(folder))
+    finally:
+        a.update_path()
     self.assertEqual(a.full_paths(None),str(self.r))
     self.assertEqual(a.row_at(a.px(42)),0)
     d=a.details(0)

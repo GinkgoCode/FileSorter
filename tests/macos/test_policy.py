@@ -4,6 +4,7 @@ from pathlib import Path, PurePosixPath
 import stat
 import sys
 import tempfile
+import traceback
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
@@ -120,27 +121,57 @@ class PolicyTests(unittest.TestCase):
 
 
 class FoundationTests(unittest.TestCase):
-    def test_directory_and_file_use_distinct_keys(self):
+    def setUp(self):
         ns = Mock()
         for attr in ("IsHidden", "IsUbiquitousItem", "VolumeIsLocal", "VolumeIsReadOnly",
                      "IsPackage", "IsAliasFile"):
             setattr(ns, "NSURL" + attr + "Key", attr)
-        url = ns.NSURL.fileURLWithPath_isDirectory_.return_value
-        url.resourceValuesForKeys_error_.side_effect = lambda keys, error: (
+        self.enterContext(patch.dict(sys.modules, Foundation=ns))
+        self.fetch = ns.NSURL.fileURLWithPath_isDirectory_.return_value.resourceValuesForKeys_error_
+        self.path = PurePosixPath("/Users/private-user/private-folder")
+
+    def test_directory_and_file_use_distinct_keys(self):
+        self.fetch.side_effect = lambda keys, error: (
             {key: key in ("VolumeIsLocal", "IsAliasFile") for key in keys}, None)
-        with patch.dict(sys.modules, Foundation=ns):
-            path = PurePosixPath("/Users/test/A")
-            self.assertEqual(policy._native_flags(path, True), LOCAL)
-            self.assertEqual(policy._native_flags(path, False), dict(LOCAL, special=True))
+        self.assertEqual(policy._native_flags(self.path, True), LOCAL)
+        self.assertEqual(policy._native_flags(self.path, False), dict(LOCAL, special=True))
+
+    def check_failure(self, directory, diagnostic):
+        try:
+            policy._native_flags(self.path, directory)
+        except ValueError as exc:
+            self.assertIn(f"[macOS {diagnostic}]", str(exc))
+            self.assertNotIn("private-", traceback.format_exc())
+        else:
+            self.fail("Unsafe metadata was accepted")
 
     def test_missing_resource_values_fail_closed(self):
-        ns = Mock()
-        url = ns.NSURL.fileURLWithPath_isDirectory_.return_value
-        with patch.dict(sys.modules, Foundation=ns):
-            for result in (({}, None), (None, object()), (None, None)):
-                url.resourceValuesForKeys_error_.return_value = result
-                with self.assertRaises(ValueError):
-                    policy._native_flags(PurePosixPath("/Users/test/A"), True)
+        for result, reason in ((({}, None), "hidden:missing"),
+                               ((None, str(self.path)), "resource-error"),
+                               ((None, None), "no-values")):
+            with self.subTest(reason=reason):
+                self.fetch.return_value = result
+                self.check_failure(True, "directory " + reason)
+
+    def test_attribute_diagnostics_do_not_disclose_values(self):
+        for directory, special in ((True, "IsPackage"), (False, "IsAliasFile")):
+            kind = "directory" if directory else "file"
+            fields = dict(hidden="IsHidden", cloud="IsUbiquitousItem", local="VolumeIsLocal",
+                          readonly="VolumeIsReadOnly", special=special)
+            for name, key in fields.items():
+                for reason in ("missing", "null", "invalid"):
+                    with self.subTest(kind=kind, name=name, reason=reason):
+                        values = dict.fromkeys(fields.values(), False)
+                        if reason == "missing":
+                            del values[key]
+                        else:
+                            values[key] = None if reason == "null" else "private-value"
+                        self.fetch.return_value = values, None
+                        self.check_failure(directory, f"{kind} {name}:{reason}")
+
+    def test_native_exception_text_is_suppressed(self):
+        self.fetch.side_effect = RuntimeError(str(self.path))
+        self.check_failure(True, "directory resource-call")
 
 
 @unittest.skipUnless(sys.platform == "darwin", "requires real macOS")

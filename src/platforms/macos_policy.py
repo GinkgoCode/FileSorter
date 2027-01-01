@@ -37,6 +37,9 @@ def _unsafe_component(name):
 
 def _native_flags(path, directory):
     """Fetch fresh NSURL resource values. Missing metadata is not a local-file verdict."""
+    # Only fixed labels may reach public CI tracebacks. Foundation errors can contain URLs.
+    kind = "directory" if directory else "file"
+    reason = "foundation-init"
     try:
         import Foundation as ns
         keys = {
@@ -46,19 +49,30 @@ def _native_flags(path, directory):
             "readonly": ns.NSURLVolumeIsReadOnlyKey,
             "special": ns.NSURLIsPackageKey if directory else ns.NSURLIsAliasFileKey,
         }
+        reason = "url-create"
         url = ns.NSURL.fileURLWithPath_isDirectory_(str(path), directory)
+        reason = "resource-call"
         values, error = url.resourceValuesForKeys_error_(list(keys.values()), None)
-        if error is not None or values is None:
+        if error is not None:
+            reason = "resource-error"
+            raise ValueError
+        if values is None:
+            reason = "no-values"
             raise ValueError
         result = {}
         for name, key in keys.items():
+            reason = f"{name}:lookup"
             value = values.get(key)
-            if value is None or value not in (0, 1):
+            if value is None:
+                reason = f"{name}:null" if key in values else f"{name}:missing"
+                raise ValueError
+            reason = f"{name}:invalid"
+            if value not in (0, 1):
                 raise ValueError
             result[name] = bool(value)
         return result
-    except Exception as exc:
-        raise ValueError(f"无法核实本地、隐藏或云同步状态，已停止操作：{path}") from exc
+    except Exception:
+        raise ValueError(f"无法核实本地、隐藏或云同步状态，已停止操作 [macOS {kind} {reason}]") from None
 
 
 def _require_access(path, mode):
