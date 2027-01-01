@@ -1,0 +1,54 @@
+name: Launch FileSorter preview 222bc0a
+on:
+  push:
+    branches: [test/macos-preview-222bc0a]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-26
+            cpu: arm64
+            python: arm64
+          - runner: macos-26-intel
+            cpu: x86_64
+            python: x64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          github-token: ${{ github.token }}
+          run-id: 53121878241
+          name: FileSorter-macOS-preview-53121878241-1
+          path: ${{ runner.temp }}/preview
+      - name: Verify and launch original bundle
+        env:
+          CPU: ${{ matrix.cpu }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "$CPU"
+          clang -fobjc-arc -framework Cocoa -framework CoreGraphics .github/ci/launch.m -o "$RUNNER_TEMP/launch"
+          cd "$RUNNER_TEMP/preview"
+          echo '65da910f520365728ee3b423865efd5314381476934875f5f4a1cf8eb7c10a74  FileSorter-macOS-universal2-preview.zip' | shasum -a 256 -c -
+          ditto -x -k FileSorter-macOS-universal2-preview.zip .
+          codesign --verify --deep --strict --all-architectures FileSorter.app
+          "$RUNNER_TEMP/launch" "$PWD/FileSorter.app/Contents/MacOS/FileSorter"
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.14'
+          architecture: ${{ matrix.python }}
+      - name: Exercise read-only UI from the matching source tree
+        run: |
+          git diff --exit-code 222bc0a15a6d0197ba384644ec501affd7825220 HEAD -- src .github/ci/macos-requirements.txt
+          python -m pip install --only-binary=:all: --require-hashes -r .github/ci/macos-requirements.txt
+          python -I -B .github/ci/preview_ui.py
