@@ -146,7 +146,7 @@ def _interrupted(platform, guard, preview, index, source, target, identity, stor
     _publish(guard, path.with_suffix(".prefix"), auth_v4.prefix_receipt(preview.plan, index, store))
 
 
-def organize(platform, folder, entries, directories, *, store, preflight=None):
+def organize(platform, folder, entries, directories, *, store, preflight=None, notify=None):
     """Execute validated Entry objects under a fresh writer lock."""
     logs = folder / ".filesorter"
     with platform.directory_lock(folder) as guard:
@@ -175,7 +175,9 @@ def organize(platform, folder, entries, directories, *, store, preflight=None):
         plan = auth_v4.verify(raw, filename=path.name, platform=platform.history_platform,
                               root=root, store=store)
         rows = history.v4_rows(folder, plan)
-        for target, source, identity in rows:
+        for index, (target, source, identity) in enumerate(rows):
+            if notify is not None:
+                notify("校验", index, source.name)
             guard.verify(target.parent)
             if (metadata(target) is not None or
                     integrity.fingerprint(platform, source, expected=identity) != list(identity)):
@@ -185,6 +187,8 @@ def organize(platform, folder, entries, directories, *, store, preflight=None):
         if preview.moves or preview.prefix is not None or _scan(logs)[0] != path:
             raise ValueError("新建批次状态异常，已暂停整理。")
         for index, (target, source, identity) in enumerate(rows):
+            if notify is not None:
+                notify("整理", index, source.name)
             try:
                 guard.move_one(source, target, identity)
             except (ValueError, OSError):
@@ -194,7 +198,7 @@ def organize(platform, folder, entries, directories, *, store, preflight=None):
         return _transition(platform, guard, preview, ".json", store)
 
 
-def restore(platform, preview, *, store):
+def restore(platform, preview, *, store, notify=None):
     """Resume only the current batch, never continue into an older one."""
     folder = preview.folder
     path = folder / ".filesorter" / preview.plan.filename
@@ -210,7 +214,9 @@ def restore(platform, preview, *, store):
         if (current.plan.raw_digest != preview.plan.raw_digest or current.prefix != preview.prefix
                 or current.moves != moves or current.directories != preview.directories):
             raise ValueError("恢复前记录或文件已变化，请重新预览。")
-        for source, target, identity in moves:
+        for index, (source, target, identity) in enumerate(moves):
+            if notify is not None:
+                notify("恢复", index, source.name)
             guard.move_one(source, target, identity)
             _check_moved(platform, guard, source, target, identity)
         return _transition(platform, guard, current, ".undone", store)

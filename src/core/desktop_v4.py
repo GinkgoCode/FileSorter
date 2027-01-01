@@ -76,11 +76,11 @@ class DesktopWorkflow:
             raise ValueError("预览期间目录发生变化，请重新选择。")
         return DesktopPlan(pairs, entries, directories, batch, folder, undo or active, previous, names, digest)
 
-    def execute(self, plan):
+    def execute(self, plan, *, notify=None):
         if plan.undo:
             if not plan.previous or not (plan.pairs or plan.finalize_only):
                 raise ValueError("没有待恢复的批次。")
-            transactions_v4.restore(self.platform, plan.previous, store=self.store)
+            transactions_v4.restore(self.platform, plan.previous, store=self.store, notify=notify)
         else:
             if not plan.entries:
                 raise ValueError("没有可整理的文件。")
@@ -92,5 +92,5 @@ class DesktopWorkflow:
                 self.store.for_new_batch(allow_create=not plan.history_names)
 
             transactions_v4.organize(self.platform, plan.folder, plan.entries, plan.directories,
-                                     store=self.store, preflight=recheck)
+                                     store=self.store, preflight=recheck, notify=notify)
         return len(plan.pairs)

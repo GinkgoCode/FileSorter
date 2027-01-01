@@ -19,6 +19,30 @@ core = ui["core"]
 
 
 class BundleEntry(unittest.TestCase):
+    def test_source_and_full_bundle_start_without_key_access(self):
+        from platforms.macos import MacOSPlatform
+        from platforms.macos_local_keys import MacOSLocalKeyStore
+        from platforms.macos_policy import MacOSPolicy
+        create = ui["create_desktop"]
+        for frozen in (False, True):
+            constructor = Mock()
+            with self.subTest(frozen=frozen), \
+                    patch.dict(create.__globals__, IS_MAC=True, Desktop=constructor), \
+                    patch.object(sys, "frozen", frozen, create=True), \
+                    patch.object(sys, "_filesorter_mac_full", False, create=True), \
+                    patch.object(MacOSPolicy, "native", return_value=object()) as policy, \
+                    patch.object(MacOSLocalKeyStore, "for_new_batch") as access:
+                if frozen:
+                    runpy.run_path(str(SRC.parent / "packaging" / "macos_full.py"))
+                create()
+                policy.assert_called_once_with()
+                access.assert_not_called()
+                flow = constructor.call_args.kwargs["mac_flow"]
+                self.assertIs(type(flow.platform), MacOSPlatform)
+                self.assertIs(flow.platform.policy, policy.return_value)
+                self.assertIsInstance(flow.store, MacOSLocalKeyStore)
+                self.assertEqual(flow.exclude, frozenset(ui["EXCLUDED"]))
+
     def test_frozen_mac_only_injects_read_only_adapter(self):
         from platforms.macos import MacOSPreviewPlatform
         from platforms.macos_policy import MacOSPolicy
@@ -28,6 +52,7 @@ class BundleEntry(unittest.TestCase):
         original = core.platform
         with patch.dict(create.__globals__, IS_MAC=True, Desktop=constructor), \
                 patch.object(sys, "frozen", True, create=True), \
+                patch.object(sys, "argv", ["FileSorter", "--full"]), \
                 patch.object(MacOSPolicy, "native", return_value=policy):
             create()
         adapter = constructor.call_args.kwargs["preview_platform"]
@@ -51,13 +76,23 @@ class BundleEntry(unittest.TestCase):
         error.assert_called_once()
         constructor.assert_not_called()
 
+    def test_windows_startup_does_not_enable_mac_workflow(self):
+        create = ui["create_desktop"]
+        constructor = Mock()
+        with patch.dict(create.__globals__, IS_MAC=False, Desktop=constructor), \
+                patch.object(sys, "_filesorter_mac_full", True, create=True):
+            create()
+        constructor.assert_called_once_with()
 
-class MacWindow(unittest.TestCase):
+
+class WindowFixture(unittest.TestCase):
+    full = False
+
     @classmethod
     def setUpClass(cls):
         # Run the Tk widgets even on Windows, without substituting Aqua key bindings.
         cls.enterClassContext(patch.dict(Desktop.__init__.__globals__, IS_MAC=True))
-        cls.app = Desktop()
+        cls.app = Desktop(mac_flow=Mock() if cls.full else None)
         cls.addClassCleanup(cls.app.destroy)
         cls.errors = []
         cls.app.report_callback_exception = lambda *exc: cls.errors.append(exc)
@@ -89,6 +124,13 @@ class MacWindow(unittest.TestCase):
         self.assertFalse(self.errors)
         self.assertFalse(self.app.busy)
 
+class PreviewWindow(WindowFixture):
+    def test_preview_edition_has_no_undo_menu(self):
+        self.assertIn("只读预览", self.app.title())
+        self.assertEqual(self.app.file_menu.index("end"), 1)
+        if self.app.aqua:
+            self.assertFalse(self.app.bind("<Command-z>"))
+
     def test_closed_gate(self):
         self.adapter.policy = None
         self.app.reset()
@@ -109,6 +151,7 @@ class MacWindow(unittest.TestCase):
         self.assertTrue(self.pick.call_args.kwargs["mustexist"])
         self.assertEqual(self.app.folder, self.root)
         self.assertEqual(self.app.rows[0][:2], (src.name, str(Path("图片") / src.name)))
+        self.assertEqual(self.app.rows[0][2], "仅预览")
         self.assertIn("未移动", self.app.status.cget("text"))
         self.pick.return_value = ""
         self.app.choose.invoke()
@@ -179,8 +222,11 @@ class MacWindow(unittest.TestCase):
         self.assertIn("目录发生变化", self.error.call_args.args[1])
         self.assertIsNone(self.app.plan)
 
+class MacWindow(WindowFixture):
+    full = True
+
     def enable_transactions(self):
-        from core.desktop_v4 import DesktopWorkflow
+        from platforms.macos_policy import MacOSPolicy
         if sys.platform == "darwin":
             from platforms.macos import MacOSPlatform, MacOSWriteSession as Session
             platform = MacOSPlatform.for_native_tests()
@@ -192,7 +238,14 @@ class MacWindow(unittest.TestCase):
         self.session = Session
         self.store = Mock()
         self.store.read.return_value = bytes(range(32))
-        flow = DesktopWorkflow(platform, self.store, ui["EXCLUDED"])
+        create = ui["create_desktop"]
+        constructor = Mock()
+        with patch.dict(create.__globals__, Desktop=constructor), \
+                patch.object(MacOSPolicy, "native", return_value=object()), \
+                patch("platforms.macos.MacOSPlatform", return_value=platform), \
+                patch("platforms.macos_local_keys.MacOSLocalKeyStore", return_value=self.store):
+            create()
+        flow = constructor.call_args.kwargs["mac_flow"]
         self.enterContext(patch.object(self.app, "mac_flow", flow))
         self.ask.return_value = True
         self.app.reset()
@@ -210,6 +263,28 @@ class MacWindow(unittest.TestCase):
             self.error.assert_called_once()
         else:
             self.assertIsNone(self.error.call_args, self.error.call_args)
+
+    def test_undo_menu_previews_only_and_refresh_returns_to_sort(self):
+        self.enable_transactions()
+        menu = self.app.file_menu
+        self.assertIn(core.VERSION, self.app.title())
+        self.assertNotIn("只读", self.app.title())
+        self.assertEqual(str(menu.entrycget(2, "state")), "disabled")
+        self.assertEqual(menu.entrycget(2, "accelerator"), "Command+Z")
+        self.click(self.app.choose)
+        self.click(self.app.start)
+        self.ask.reset_mock()
+        menu.invoke(2)
+        self.wait()
+        self.ask.assert_not_called()
+        self.assertTrue(self.dest.exists())
+        self.assertEqual(self.app.start.cget("text"), "确认恢复")
+        self.assertIn("撤销预览", self.app.status.cget("text"))
+        menu.invoke(1)
+        self.wait()
+        self.assertEqual(self.app.start.cget("text"), "开始整理")
+        self.assertTrue(self.app.start.instate(["disabled"]))
+        self.assertTrue(self.dest.exists())
 
     def test_v4_confirm_cancel_and_undo(self):
         from core.history_v4 import decode
@@ -235,18 +310,23 @@ class MacWindow(unittest.TestCase):
         self.assertEqual(self.src.read_bytes(), b"one")
         self.assertEqual(record.with_suffix(".undone").read_bytes(), raw)
         self.click(self.app.undo)
+        self.assertIn("没有可撤销", self.app.status.cget("text"))
         self.assertTrue(self.app.start.instate(["disabled"]))
         self.store.for_new_batch.assert_called_once()
 
     def test_v4_stale_preview_and_key_denial(self):
+        from platforms.macos_keys import KeyStoreError
         self.enable_transactions()
         self.click(self.app.choose)
         self.src.write_bytes(b"changed")
         self.click(self.app.start, error=True)
         self.store.for_new_batch.assert_not_called()
         self.click(self.app.refresh)
-        self.store.for_new_batch.side_effect = RuntimeError("钥匙串拒绝")
+        self.store.for_new_batch.side_effect = KeyStoreError("本机密钥访问被拒绝")
         self.click(self.app.start, error=True)
+        self.assertIn("请勿删除或替换历史记录", self.error.call_args.args[1])
+        self.assertIsNone(self.app.plan)
+        self.assertTrue(self.app.start.instate(["disabled"]))
         self.assertFalse(self.logs.exists())
         self.assertEqual(self.src.read_bytes(), b"changed")
 
@@ -364,11 +444,13 @@ class MacWindow(unittest.TestCase):
                     raise TimeoutError("Tk did not resume the worker")
             move(guard, source, target, identity)
         ticks = []
+        labels = []
         def tick():
             if self.app.busy:
                 if reached.is_set():
+                    labels.append(self.app.status.cget("text"))
                     ticks.append(self.app.progress.winfo_ismapped())
-                    if len(ticks) == 3:
+                    if len(ticks) >= 3 and "整理中" in labels[-1]:
                         resume.set()
                         return
                 self.app.after(15, tick)
@@ -379,6 +461,7 @@ class MacWindow(unittest.TestCase):
                 for button in (self.app.choose, self.app.refresh, self.app.start, self.app.undo):
                     self.assertTrue(button.instate(["disabled"]))
                 self.app.file_menu.invoke(0)
+                self.assertEqual(str(self.app.file_menu.entrycget(2, "state")), "disabled")
                 self.pick.assert_called_once()
                 self.app.confirm()
                 self.ask.assert_called_once()
@@ -387,7 +470,10 @@ class MacWindow(unittest.TestCase):
             finally:
                 resume.set()
         self.error.assert_not_called()
-        self.assertEqual(ticks, [1, 1, 1])
+        self.assertGreaterEqual(len(ticks), 3)
+        self.assertTrue(all(ticks))
+        self.assertIn("1/120", labels[-1])
+        self.assertIn(self.app.rows[0][0], labels[-1])
         self.assertIn("已整理 120", self.app.status.cget("text"))
         self.assertTrue(self.app.start.instate(["disabled"]))
         self.assertFalse(self.app.progress.winfo_ismapped())
@@ -437,6 +523,151 @@ class MacWindow(unittest.TestCase):
         self.assertEqual(second.read_bytes(), b"two")
         self.assertTrue(list(self.logs.glob("*.undone")))
 
+    def test_late_sort_collision_requires_new_preview_and_preserves_both(self):
+        self.enable_transactions()
+        self.dest.parent.mkdir()
+        self.click(self.app.choose)
+        self.dest.write_bytes(b"existing")
+        self.click(self.app.start, error=True)
+        self.store.for_new_batch.assert_not_called()
+        self.assertFalse(self.logs.exists())
+        self.assertEqual(self.src.read_bytes(), b"one")
+        self.assertEqual(self.dest.read_bytes(), b"existing")
+        self.click(self.app.refresh)
+        alternate = self.dest.with_name("1 (1).txt")
+        self.assertEqual(self.app.rows[0][1], str(alternate.relative_to(self.root)))
+        self.click(self.app.start)
+        self.assertEqual(alternate.read_bytes(), b"one")
+        self.click(self.app.undo)
+        self.click(self.app.start)
+        self.assertFalse(alternate.exists())
+        self.assertEqual(self.src.read_bytes(), b"one")
+        self.assertEqual(self.dest.read_bytes(), b"existing")
+
+    def test_sort_collision_at_move_preserves_pending_plan(self):
+        self.enable_transactions()
+        self.dest.parent.mkdir()
+        self.click(self.app.choose)
+        move = self.session.move_one
+
+        def collide(guard, source, target, identity):
+            with target.open("xb") as stream:
+                stream.write(b"other")
+            move(guard, source, target, identity)
+
+        with patch.object(self.session, "move_one", collide):
+            self.click(self.app.start, error=True)
+        pending, = self.logs.glob("*.pending")
+        raw = pending.read_bytes()
+        self.click(self.app.refresh, error=True)
+        self.assertEqual(self.src.read_bytes(), b"one")
+        self.assertEqual(self.dest.read_bytes(), b"other")
+        self.assertEqual(pending.read_bytes(), raw)
+        saved = self.dest.with_name("saved.txt")
+        self.dest.rename(saved)
+        self.click(self.app.refresh)
+        self.assertEqual(self.app.start.cget("text"), "完成记录")
+        with patch.object(self.session, "move_one", side_effect=AssertionError):
+            self.click(self.app.start)
+        self.assertEqual(pending.with_suffix(".failed").read_bytes(), raw)
+        self.assertEqual(saved.read_bytes(), b"other")
+        self.assertEqual(self.src.read_bytes(), b"one")
+
+    def test_same_size_same_mtime_edit_after_sort_preview(self):
+        self.enable_transactions()
+        self.click(self.app.choose)
+        before = self.src.stat()
+        self.src.write_bytes(b"two")
+        os.utime(self.src, ns=(before.st_atime_ns, before.st_mtime_ns))
+        self.assertEqual(self.src.stat().st_mtime_ns, before.st_mtime_ns)
+        self.click(self.app.start, error=True)
+        self.store.for_new_batch.assert_not_called()
+        self.assertFalse(self.logs.exists())
+        self.assertEqual(self.src.read_bytes(), b"two")
+        self.assertFalse(self.dest.exists())
+
+    def test_original_reoccupied_after_undo_preview_blocks_entire_batch(self):
+        self.enable_transactions()
+        second = self.root / "2.txt"
+        second.write_bytes(b"two")
+        self.click(self.app.choose)
+        self.click(self.app.start)
+        record, = self.logs.glob("*.v4.json")
+        raw = record.read_bytes()
+        self.click(self.app.undo)
+        second.write_bytes(b"new")
+        self.click(self.app.start, error=True)
+        self.click(self.app.undo, error=True)
+        self.assertFalse(self.src.exists())
+        self.assertEqual(second.read_bytes(), b"new")
+        self.assertEqual(self.dest.read_bytes(), b"one")
+        self.assertEqual(self.dest.with_name(second.name).read_bytes(), b"two")
+        self.assertEqual(record.read_bytes(), raw)
+        saved = self.root / "saved.txt"
+        second.rename(saved)
+        self.click(self.app.undo)
+        self.click(self.app.start)
+        self.assertEqual(saved.read_bytes(), b"new")
+        self.assertEqual(self.src.read_bytes(), b"one")
+        self.assertEqual(second.read_bytes(), b"two")
+
+    def test_conflict_during_undo_resumes_only_remaining_file(self):
+        self.enable_transactions()
+        second = self.root / "2.txt"
+        second.write_bytes(b"two")
+        self.click(self.app.choose)
+        self.click(self.app.start)
+        self.click(self.app.undo)
+        move = self.session.move_one
+
+        def collide(guard, source, target, identity):
+            if target == second:
+                with target.open("xb") as stream:
+                    stream.write(b"other")
+            move(guard, source, target, identity)
+
+        with patch.object(self.session, "move_one", collide):
+            self.click(self.app.start, error=True)
+        restoring, = self.logs.glob("*.restoring")
+        raw = restoring.read_bytes()
+        self.click(self.app.refresh, error=True)
+        self.assertEqual(self.src.read_bytes(), b"one")
+        self.assertEqual(second.read_bytes(), b"other")
+        self.assertEqual(self.dest.with_name(second.name).read_bytes(), b"two")
+        self.assertEqual(restoring.read_bytes(), raw)
+        saved = self.root / "saved.txt"
+        second.rename(saved)
+        self.click(self.app.choose)
+        self.assertEqual([row[1] for row in self.app.rows], [second.name])
+        self.click(self.app.start)
+        self.assertEqual(self.src.read_bytes(), b"one")
+        self.assertEqual(second.read_bytes(), b"two")
+        self.assertEqual(saved.read_bytes(), b"other")
+        self.assertEqual(restoring.with_suffix(".undone").read_bytes(), raw)
+
+    def test_sort_interrupted_after_move_before_completion_record(self):
+        self.enable_transactions()
+        self.click(self.app.choose)
+        publish = self.session.publish_record
+
+        def interrupt(guard, source, target):
+            if target.suffix == ".json":
+                raise OSError("interrupted")
+            publish(guard, source, target)
+
+        with patch.object(self.session, "publish_record", interrupt):
+            self.click(self.app.start, error=True)
+        pending, = self.logs.glob("*.pending")
+        raw = pending.read_bytes()
+        self.assertEqual(self.dest.read_bytes(), b"one")
+        self.assertFalse(self.src.exists())
+        self.click(self.app.choose)
+        self.assertEqual(self.app.start.cget("text"), "确认恢复")
+        self.click(self.app.start)
+        self.assertEqual(self.src.read_bytes(), b"one")
+        self.assertFalse(self.dest.exists())
+        self.assertEqual(pending.with_suffix(".undone").read_bytes(), raw)
+
     def test_same_size_same_mtime_edit_after_undo_preview(self):
         self.enable_transactions()
         self.click(self.app.choose)
@@ -472,7 +703,7 @@ class MacWindow(unittest.TestCase):
     @unittest.skipUnless(sys.platform == "darwin", "requires real macOS Aqua")
     def test_native_bindings(self):
         self.assertTrue(self.app.aqua)
-        for key in ("o", "r", "w"):
+        for key in ("o", "r", "w", "z"):
             self.assertTrue(self.app.bind("<Command-" + key + ">"))
         self.assertTrue(self.app.tk.call("info", "commands", "::tk::mac::Quit"))
 

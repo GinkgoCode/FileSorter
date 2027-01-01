@@ -1,5 +1,6 @@
 # Build from the repository root with a universal2 Python 3.14 environment:
 # python -m PyInstaller --clean packaging/FileSorter-macOS.spec
+# Append -- --full at build time for the desktop edition with organize/undo.
 import ast
 import re
 import subprocess
@@ -19,6 +20,12 @@ def require_universal(path):
 require_universal(Path(sys.executable).resolve())
 require_universal(_tkinter.__file__)
 resources = Path(SPECPATH).resolve()
+if sys.argv[1:] not in ([], ["--full"]):
+    raise SystemExit("Expected no spec arguments (preview) or -- --full.")
+full = sys.argv[1:] == ["--full"]
+edition = "整理与撤销" if full else "只读预览"
+usage = ("预览你选择的{}文件夹，确认后整理或恢复其中的文件。" if full
+         else "仅预览你选择的{}文件夹中的文件分类。")
 src = resources.parent / "src"
 icon = resources / "FileSorter.icns"
 if not icon.is_file():
@@ -35,6 +42,7 @@ if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", numeric):
 
 a = Analysis(
     [str(src / "FileSorter.pyw")], pathex=[str(src)],
+    runtime_hooks=[str(resources / "macos_full.py")] if full else [],
     hiddenimports=["objc", "Foundation", "Security", "LocalAuthentication"],
     excludes=["platforms.windows"],
 )
@@ -52,11 +60,11 @@ app = BUNDLE(
         "CFBundleDisplayName": "FileSorter",
         "CFBundleVersion": numeric,
         "CFBundleDevelopmentRegion": "zh_CN",
-        "CFBundleGetInfoString": f"FileSorter {version} · GinkgoCode · 只读预览",
+        "CFBundleGetInfoString": f"FileSorter {version} · GinkgoCode · {edition}",
         "NSHighResolutionCapable": True,
-        "NSDesktopFolderUsageDescription": "仅预览你选择的桌面文件夹中的文件分类。",
-        "NSDocumentsFolderUsageDescription": "仅预览你选择的文稿文件夹中的文件分类。",
-        "NSDownloadsFolderUsageDescription": "仅预览你选择的下载文件夹中的文件分类。",
+        "NSDesktopFolderUsageDescription": usage.format("桌面"),
+        "NSDocumentsFolderUsageDescription": usage.format("文稿"),
+        "NSDownloadsFolderUsageDescription": usage.format("下载"),
     },
 )
 
