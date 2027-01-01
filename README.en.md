@@ -3,7 +3,7 @@
 [![Development snapshot v0.2.0-beta](https://img.shields.io/badge/dev-v0.2.0--beta-6554C0)](CHANGELOG.md)
 [![Windows x64](https://img.shields.io/badge/Windows-x64-1267C4)](docs/使用说明.md)
 [![macOS on Apple silicon and Intel](https://img.shields.io/badge/macOS-Apple%20Silicon%20%2F%20Intel-343C50)](docs/macos.md)
-[![Development branch platform tests](https://github.com/GinkgoCode/FileSorter/actions/workflows/platform-tests.yml/badge.svg?branch=feature%2Fmacos-support)](https://github.com/GinkgoCode/FileSorter/actions/workflows/platform-tests.yml?query=branch%3Afeature%2Fmacos-support)
+[![Main branch platform tests](https://github.com/GinkgoCode/FileSorter/actions/workflows/platform-tests.yml/badge.svg?branch=main)](https://github.com/GinkgoCode/FileSorter/actions/workflows/platform-tests.yml?query=branch%3Amain)
 [![MIT license](https://img.shields.io/badge/license-MIT-117864)](LICENSE)
 
 [简体中文](README.md) · **English**<br/>

@@ -2,7 +2,7 @@ name: FileSorter platform tests
 
 on:
   push:
-    branches: [feature/macos-support]
+    branches: [main, feature/macos-support]
 
 permissions:
   contents: read
