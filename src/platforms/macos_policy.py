@@ -35,7 +35,16 @@ def _unsafe_component(name):
             or any(ord(ch) < 32 or 0xD800 <= ord(ch) <= 0xDFFF for ch in name))
 
 
-def _native_flags(path, directory):
+def _verify_item(path, expected):
+    # FileManager can also return False for a nonexistent item.
+    current = metadata(path)
+    if (current is None or not expected.st_ino or not os.path.samestat(current, expected)
+            or current.st_mode != expected.st_mode or current.st_flags != expected.st_flags
+            or current.st_nlink != expected.st_nlink):
+        raise ValueError
+
+
+def _native_flags(path, directory, info):
     """Fetch fresh NSURL resource values. Missing metadata is not a local-file verdict."""
     # Only fixed labels may reach public CI tracebacks. Foundation errors can contain URLs.
     kind = "directory" if directory else "file"
@@ -64,12 +73,25 @@ def _native_flags(path, directory):
             reason = f"{name}:lookup"
             value = values.get(key)
             if value is None:
+                if name == "cloud" and key not in values:
+                    continue
                 reason = f"{name}:null" if key in values else f"{name}:missing"
                 raise ValueError
             reason = f"{name}:invalid"
             if value not in (0, 1):
                 raise ValueError
             result[name] = bool(value)
+        if "cloud" not in result:
+            reason = "cloud:identity"
+            _verify_item(path, info)
+            reason = "cloud:query"
+            cloud = ns.NSFileManager.defaultManager().isUbiquitousItemAtURL_(url)
+            if not isinstance(cloud, bool):
+                reason = "cloud:unknown"
+                raise ValueError
+            reason = "cloud:identity"
+            _verify_item(path, info)
+            result["cloud"] = cloud
         return result
     except Exception:
         raise ValueError(f"无法核实本地、隐藏或云同步状态，已停止操作 [macOS {kind} {reason}]") from None
@@ -121,7 +143,7 @@ class MacOSPolicy:
                 device = info.st_dev
             if info.st_dev != device:
                 raise ValueError("不支持跨卷目录。")
-            flags = _native_flags(current, True)
+            flags = _native_flags(current, True, info)
             if (not flags["local"] or flags["cloud"] or flags["special"]
                     or (flags["hidden"] and not (final and history))):
                 raise ValueError(f"无法使用隐藏、云端、网络目录或文件包：{current}")
@@ -140,6 +162,6 @@ class MacOSPolicy:
                 or path.name.startswith(".") or _name(path.name).endswith((".icloud", ".app"))
                 or any(ord(ch) < 32 or 0xD800 <= ord(ch) <= 0xDFFF for ch in path.name)):
             return True
-        flags = _native_flags(path, False)
+        flags = _native_flags(path, False, info)
         return (not flags["local"] or flags["hidden"] or flags["special"] or flags["cloud"]
                 or not os.access(path, os.R_OK))

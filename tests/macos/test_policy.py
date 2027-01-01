@@ -64,7 +64,7 @@ class PolicyTests(unittest.TestCase):
 
     def test_history_only_as_final_child(self):
         logs = self.root / ".filesorter"
-        self.flags.side_effect = lambda p, d: dict(LOCAL, hidden=p == logs)
+        self.flags.side_effect = lambda p, d, item: dict(LOCAL, hidden=p == logs)
         self.platform.check_directory(logs)
         for path in (logs / "inner", self.home / ".filesorter", self.root / ".other"):
             with self.assertRaises(ValueError):
@@ -75,7 +75,7 @@ class PolicyTests(unittest.TestCase):
 
     def test_package_hidden_remote_and_cloud_ancestors(self):
         for key in ("special", "hidden", "local", "cloud"):
-            self.flags.side_effect = lambda p, d: (
+            self.flags.side_effect = lambda p, d, item: (
                 dict(LOCAL, **{key: not LOCAL[key]}) if p == self.root.parent else LOCAL)
             with self.subTest(key=key), self.assertRaises(ValueError):
                 self.platform.check_folder(self.root)
@@ -127,18 +127,23 @@ class FoundationTests(unittest.TestCase):
                      "IsPackage", "IsAliasFile"):
             setattr(ns, "NSURL" + attr + "Key", attr)
         self.enterContext(patch.dict(sys.modules, Foundation=ns))
-        self.fetch = ns.NSURL.fileURLWithPath_isDirectory_.return_value.resourceValuesForKeys_error_
+        self.url = ns.NSURL.fileURLWithPath_isDirectory_.return_value
+        self.fetch = self.url.resourceValuesForKeys_error_
+        self.query = ns.NSFileManager.defaultManager.return_value.isUbiquitousItemAtURL_
+        self.metadata = self.enterContext(patch.object(policy, "metadata", return_value=info()))
         self.path = PurePosixPath("/Users/private-user/private-folder")
 
     def test_directory_and_file_use_distinct_keys(self):
         self.fetch.side_effect = lambda keys, error: (
             {key: key in ("VolumeIsLocal", "IsAliasFile") for key in keys}, None)
-        self.assertEqual(policy._native_flags(self.path, True), LOCAL)
-        self.assertEqual(policy._native_flags(self.path, False), dict(LOCAL, special=True))
+        self.assertEqual(policy._native_flags(self.path, True, info()), LOCAL)
+        self.assertEqual(policy._native_flags(self.path, False, info(stat.S_IFREG)),
+                         dict(LOCAL, special=True))
+        self.query.assert_not_called()
 
     def check_failure(self, directory, diagnostic):
         try:
-            policy._native_flags(self.path, directory)
+            policy._native_flags(self.path, directory, info() if directory else info(stat.S_IFREG))
         except ValueError as exc:
             self.assertIn(f"[macOS {diagnostic}]", str(exc))
             self.assertNotIn("private-", traceback.format_exc())
@@ -167,7 +172,72 @@ class FoundationTests(unittest.TestCase):
                         else:
                             values[key] = None if reason == "null" else "private-value"
                         self.fetch.return_value = values, None
-                        self.check_failure(directory, f"{kind} {name}:{reason}")
+                        if name == "cloud" and reason == "missing":
+                            self.metadata.return_value = info() if directory else info(stat.S_IFREG)
+                            self.query.return_value = None
+                            self.check_failure(directory, f"{kind} cloud:unknown")
+                        else:
+                            self.check_failure(directory, f"{kind} {name}:{reason}")
+        self.assertEqual(self.query.call_count, 2)
+
+    def missing_cloud(self):
+        self.fetch.side_effect = lambda keys, error: (
+            {key: key == "VolumeIsLocal" for key in keys if key != "IsUbiquitousItem"}, None)
+
+    def test_missing_cloud_uses_file_manager_for_directories_and_files(self):
+        self.missing_cloud()
+        rules = policy.MacOSPolicy(self.path.parent)
+        with patch.object(policy.os, "access", return_value=True):
+            self.query.return_value = False
+            rules.check(self.path, root=True, write=True)
+            self.query.assert_called_with(self.url)
+            self.query.return_value = True
+            with self.assertRaises(ValueError):
+                rules.check(self.path, root=True)
+            item = info(stat.S_IFREG)
+            self.metadata.return_value = item
+            for cloud in (False, True):
+                self.query.return_value = cloud
+                self.assertEqual(rules.protected(self.path, item), cloud)
+
+    def test_missing_cloud_query_must_return_boolean(self):
+        self.missing_cloud()
+        for value in (None, 0, "private-value"):
+            self.query.return_value = value
+            self.check_failure(True, "directory cloud:unknown")
+        self.query.side_effect = PermissionError(str(self.path))
+        self.check_failure(True, "directory cloud:query")
+
+    def test_fallback_cannot_override_other_protections(self):
+        rules = policy.MacOSPolicy(self.path.parent)
+        self.query.return_value = False
+        base = dict(IsHidden=False, VolumeIsLocal=True, VolumeIsReadOnly=False, IsPackage=False)
+        with patch.object(policy.os, "access", return_value=True):
+            self.fetch.return_value = dict(base, IsUbiquitousItem=True), None
+            with self.assertRaises(ValueError):
+                rules.check(self.path, root=True)
+            self.query.assert_not_called()
+            for key in base:
+                with self.subTest(key=key):
+                    self.fetch.return_value = {**base, key: not base[key]}, None
+                    error = PermissionError if key == "VolumeIsReadOnly" else ValueError
+                    with self.assertRaises(error):
+                        rules.check(self.path, root=True, write=True)
+
+    def test_missing_cloud_requires_stable_item(self):
+        self.missing_cloud()
+        self.query.return_value = False
+        replacement = info()
+        replacement.st_ino += 1
+        for changed in (None, replacement, info(device=2), info(stat.S_IFLNK),
+                        info(flags=policy._DATALESS), PermissionError(str(self.path))):
+            self.metadata.side_effect = [changed]
+            self.query.reset_mock()
+            self.check_failure(True, "directory cloud:identity")
+            self.query.assert_not_called()
+            self.metadata.side_effect = [info(), changed]
+            self.check_failure(True, "directory cloud:identity")
+            self.query.assert_called_once_with(self.url)
 
     def test_native_exception_text_is_suppressed(self):
         self.fetch.side_effect = RuntimeError(str(self.path))
