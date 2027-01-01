@@ -1,6 +1,6 @@
 ![FileSorter · Windows 文件整理助手](assets/banner.png)
 
-**开发版 v0.2.0-beta（未发布）** · Windows x64 · [MIT 许可证](LICENSE)
+**开发版 v0.2.0-beta（未发布）** · Windows x64 · macOS（Apple 芯片 / Intel，测试中） · [MIT 许可证](LICENSE)
 
 [English](README.en.md) · [使用说明](docs/使用说明.md) · [测试记录](docs/testing.md) · [构建说明](docs/构建说明.txt)
 
@@ -14,7 +14,21 @@
 
 本文介绍 v0.2.0-beta 开发版。已发布的 [v0.1.0-beta](https://github.com/GinkgoCode/FileSorter/releases/tag/v0.1.0-beta) 不支持下文的中断检测和 v3 记录。
 
-## 从源码启动
+## macOS 桌面版（测试中）
+
+请使用 [feature/macos-support 分支](https://github.com/GinkgoCode/FileSorter/tree/feature/macos-support)的完整源码。安装带 Tk 的标准版 Python 3.14，在项目根目录打开终端运行以下命令。
+
+```sh
+python3.14 -m venv .venv
+.venv/bin/python -m pip install --only-binary=:all: --require-hashes -r .github/ci/macos-requirements.txt
+.venv/bin/python src/FileSorter.pyw
+```
+
+标题显示“文件整理助手”时，可预览、整理和撤销。只读预览包不能移动文件。请先在个人主目录下新建本地文件夹，用副本测试。Mac 使用本机用户密钥和 v4 记录，无法与 Windows 互相撤销。请查看 [Mac 使用与恢复说明](docs/macos.md)。
+
+目前没有正式发布的 Mac 安装包。下文截图来自 Windows。
+
+## Windows 源码启动
 
 **当前仅提供源码，不提供 EXE。** 测试 Windows 候选版本时，360 在整理文件期间发出勒索软件告警，原因尚未确认。详见[测试记录](docs/testing.md)。请保留安全防护，先用文件副本测试。
 
@@ -51,12 +65,12 @@ py -3.14 src/FileSorter.pyw
 ## 范围与限制
 
 - 按扩展名分到图片、文档、视频、音频、压缩包和其他六类。详见[完整分类表](docs/使用说明.md)。
-- 跳过隐藏文件、系统文件、点开头的文件、符号链接和其他重解析点。盘符根目录、当前用户主目录和受保护的系统目录不可选。
+- Windows 跳过隐藏文件、系统文件、点开头的文件、符号链接和其他重解析点。盘符根目录、当前用户主目录和受保护的系统目录不可选。
 - 桌面版预览会读取文件并计算 SHA-256。大文件较多时，请等待校验完成。
-- 每批最多 10,000 个文件，每份记录最大 4 MiB。开发版支持撤销 v2、v3 记录，拒绝缺少文件摘要的 v1 记录。请用当前开发版恢复它生成的 v3 记录。
+- Windows 每批最多 10,000 个文件，每份记录最大 4 MiB。开发版支持撤销 v2、v3 记录，拒绝缺少文件摘要的 v1 记录。请用当前开发版恢复它生成的 v3 记录。
 - 同一台电脑上的 FileSorter 实例不能同时写入同一目录。其他软件和另一台电脑仍能修改文件。操作中断时，部分文件可能已经移动。
 
-## 命令行预览
+## Windows 命令行预览
 
 也可以使用命令行。将示例路径换成自己的文件夹。以下两条命令都只预览。
 

@@ -1,5 +1,7 @@
 FileSorter 开发者说明
 
+macOS 桌面版的源码启动、只读包与完整包构建见 docs/macos.md。以下步骤适用于 Windows。
+
 当前开发版本为 0.2.0-beta（未发布），作者为 GinkgoCode。运行 py -3.14 src/filesorter.py --version 核对版本。
 Windows 版本资源从 src/filesorter.py 读取 VERSION 和 AUTHOR。预期文件版本和产品版本为 0.2.0-beta，
 数字版本为 0.2.0.0，CompanyName 为 GinkgoCode。构建后需对照实际 EXE 属性复核。
