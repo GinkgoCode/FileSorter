@@ -152,11 +152,12 @@ class Desktop(tk.Tk):
         store = MacOSKeyStore(team_id=team_id, access_group=access_group)
         return cls(mac_flow=DesktopWorkflow(platform, store, EXCLUDED))
 
-    def __init__(self, *, mac_flow=None):
+    def __init__(self, *, mac_flow=None, preview_platform=None):
         super().__init__()
         self.withdraw()
         self.mac = IS_MAC
         self.mac_flow = mac_flow if self.mac else None
+        self.preview_platform = preview_platform
         self.aqua = self.mac and self.tk.call("tk", "windowingsystem") == "aqua"
         self.title("FileSorter" if self.mac else f"FileSorter   文件整理助手   v{core.VERSION}")
         self.about_window = None
@@ -284,8 +285,11 @@ class Desktop(tk.Tk):
             button.invoke()
         return "break"
 
+    def preview_adapter(self):
+        return self.preview_platform if self.preview_platform is not None else core.platform
+
     def mac_preview_ready(self):
-        return self.mac_flow is not None or getattr(core.platform, "policy", None) is not None
+        return self.mac_flow is not None or getattr(self.preview_adapter(), "policy", None) is not None
 
     def px(self, value):
         return round(value * self.scale_ui)
@@ -550,7 +554,8 @@ class Desktop(tk.Tk):
                              lambda notify: self.mac_flow.inspect(folder, undo),
                              lambda plan: self.show_plan(plan.undo, plan))
                 return
-            self.run_job("正在读取本地文件列表…", lambda notify: mac_preview(core.platform, folder),
+            adapter = self.preview_adapter()
+            self.run_job("正在读取本地文件列表…", lambda notify: mac_preview(adapter, folder),
                          lambda plan: self.show_plan(False, plan))
             return
         self.run_job("正在校验撤销记录…" if undo else "正在扫描目录并校验文件内容…",
@@ -751,11 +756,24 @@ class Desktop(tk.Tk):
                      lambda notify: execute(self.folder, undo, plan, notify), completed)
 
 
+def create_desktop():
+    if IS_MAC and getattr(sys, "frozen", False):
+        from platforms.macos import MacOSPreviewPlatform
+        from platforms.macos_policy import MacOSPolicy
+        try:
+            policy = MacOSPolicy.native()
+        except (KeyError, OSError, ValueError, RuntimeError) as exc:
+            messagebox.showerror("FileSorter", f"无法安全初始化本地文件夹检查，已停止启动。\n{exc}")
+            raise SystemExit(1) from exc
+        return Desktop(preview_platform=MacOSPreviewPlatform(policy=policy))
+    return Desktop()
+
+
 if __name__ == "__main__":
     if sys.platform == "win32":
         import ctypes
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("FileSorter.Desktop")
         ctypes.windll.user32.SetProcessDPIAware()
-    app = Desktop()
+    app = create_desktop()
     app.deiconify()
     app.mainloop()

@@ -11,9 +11,9 @@ PYTHON = [sys.executable, "-I", "-B", "-X", "utf8"]
 # Minimum counts from the local regression suites, including macOS-only cases.
 SUITES = {
     "Windows": [("test_locks.py", 17), ("test_core.py", 47), ("windows", 34)],
-    "macOS": [("macos", 63)],
+    "macOS": [("macos", 69)],
 }
-GUI = {"Windows": ("test_gui.py", 32), "macOS": ("test_macos_gui.py", 19)}
+GUI = {"Windows": ("test_gui.py", 32), "macOS": ("test_macos_gui.py", 21)}
 PROBE = """
 import sys
 import tkinter as tk

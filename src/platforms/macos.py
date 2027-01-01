@@ -324,3 +324,10 @@ class MacOSPlatform(FilePlatform):
     def directory_lock(self, folder: Path):
         self.check_folder(folder)
         return _locked_session(folder, self.policy)
+
+
+class MacOSPreviewPlatform(MacOSPlatform):
+    """The preview bundle must never acquire a write session."""
+
+    def directory_lock(self, folder: Path):
+        raise PermissionError("此版本仅支持只读预览。")

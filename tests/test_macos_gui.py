@@ -18,6 +18,40 @@ Desktop = ui["Desktop"]
 core = ui["core"]
 
 
+class BundleEntry(unittest.TestCase):
+    def test_frozen_mac_only_injects_read_only_adapter(self):
+        from platforms.macos import MacOSPreviewPlatform
+        from platforms.macos_policy import MacOSPolicy
+        create = ui["create_desktop"]
+        constructor = Mock()
+        policy = object()
+        original = core.platform
+        with patch.dict(create.__globals__, IS_MAC=True, Desktop=constructor), \
+                patch.object(sys, "frozen", True, create=True), \
+                patch.object(MacOSPolicy, "native", return_value=policy):
+            create()
+        adapter = constructor.call_args.kwargs["preview_platform"]
+        constructor.assert_called_once_with(preview_platform=adapter)
+        self.assertIsInstance(adapter, MacOSPreviewPlatform)
+        self.assertIs(adapter.policy, policy)
+        self.assertIs(core.platform, original)
+        with self.assertRaises(PermissionError):
+            adapter.directory_lock(HERE)
+
+    def test_invalid_home_stops_bundle_startup(self):
+        from platforms.macos_policy import MacOSPolicy
+        create = ui["create_desktop"]
+        constructor = Mock()
+        with patch.dict(create.__globals__, IS_MAC=True, Desktop=constructor), \
+                patch.object(sys, "frozen", True, create=True), \
+                patch.object(MacOSPolicy, "native", side_effect=ValueError("home")), \
+                patch.object(ui["messagebox"], "showerror") as error:
+            with self.assertRaises(SystemExit):
+                create()
+        error.assert_called_once()
+        constructor.assert_not_called()
+
+
 class MacWindow(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
