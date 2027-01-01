@@ -40,8 +40,18 @@ numeric = version.split("-", 1)[0]
 if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", numeric):
     raise SystemExit(f"Invalid bundle version: {version}")
 
+notice_paths = [
+    "LICENSE", "licenses/OpenSSL.txt", "licenses/PyInstaller.txt",
+    "licenses/macos/README.md", "licenses/macos/Python.txt",
+    "licenses/macos/Python-acknowledgements.txt", "licenses/macos/expat.txt",
+    "licenses/macos/Tcl.txt", "licenses/macos/Tk.txt", "licenses/macos/PyObjC.txt",
+    "licenses/macos/zstd.txt", "licenses/macos/mpdecimal.txt", "licenses/macos/xz.txt",
+]
+notices = [(str(resources.parent / name), str(Path("Notices") / Path(name).parent))
+           for name in notice_paths]
+
 a = Analysis(
-    [str(src / "FileSorter.pyw")], pathex=[str(src)],
+    [str(src / "FileSorter.pyw")], pathex=[str(src)], datas=notices,
     runtime_hooks=[str(resources / "macos_full.py")] if full else [],
     hiddenimports=["objc", "Foundation", "Security", "LocalAuthentication"],
     excludes=["platforms.windows"],
@@ -70,6 +80,11 @@ app = BUNDLE(
 
 # PyInstaller's extension checks alone do not cover every bundled shared library.
 contents = Path(app.name) / "Contents"
+for name in notice_paths:
+    original = (resources.parent / name).read_bytes()
+    bundled = contents / "Resources" / "Notices" / name
+    if not original.strip() or bundled.read_bytes() != original:
+        raise SystemExit(f"Missing or altered notice: {name}")
 require_universal(contents / "MacOS" / "FileSorter")
 for binary in (contents / "Frameworks").rglob("*"):
     if binary.is_symlink() or not binary.is_file():

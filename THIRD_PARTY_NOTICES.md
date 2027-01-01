@@ -1,5 +1,9 @@
 # FileSorter 第三方声明 / Third-party notices
 
+**macOS v0.2.0-beta** · [Mac 组件、版本和许可文本 / Mac inventory and licenses](licenses/macos/README.md)
+
+## Windows x64 · 0.1.0-beta
+
 FileSorter 原创部分采用 [MIT 许可证](LICENSE)。以下第三方组件和随附许可文本保留各自的版权及条款。此清单对应 0.1.0-beta 的 Windows x64 候选发布包。
 
 The MIT license covers original FileSorter material. Third-party components retain their own terms. This inventory covers the Windows x64 release candidate for 0.1.0-beta. Keep the accompanying `licenses/` directory with these notices.
