@@ -49,6 +49,7 @@ assert not {"platforms.windows", "platforms.macos", "filesorter", "tkinter"} & s
         payload = json.dumps([3, path.stem, entries], ensure_ascii=False, separators=(",", ":"))
         checksum = hashlib.sha256(payload.encode()).hexdigest()
         platform = Mock(spec=FilePlatform)
+        platform.history_platform = "windows"
         for version in (2, 3):
             data = {"version": version, "files": entries}
             if version == 3:

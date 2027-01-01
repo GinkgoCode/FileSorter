@@ -11,9 +11,9 @@ from contextlib import ExitStack, contextmanager
 from functools import cache
 from os import stat_result
 from pathlib import Path
-from typing import Never
 
 from .base import DirectoryBusy, FileIdentity, FilePlatform, MoveUncertain, WriteSession, metadata
+from .macos_policy import MacOSPolicy
 
 
 # Darwin sys/stdio.h and sys/attr.h
@@ -128,8 +128,9 @@ def _open_directory(stack, name, parent=None):
 class MacOSWriteSession(WriteSession):
     """Pin the root and its immediate children for a single locked batch."""
 
-    def __init__(self, folder, root_fd, stack):
+    def __init__(self, folder, root_fd, stack, policy=None):
         self.folder = folder
+        self.policy = policy
         self.stack = stack
         self.fds = {folder: root_fd}
         self.expected = {}
@@ -149,6 +150,8 @@ class MacOSWriteSession(WriteSession):
         self.verify(root)
         for path, key in expected.items():
             if path != root:
+                if self.policy:
+                    self.policy.check(path, write=True)
                 if key is not None:
                     self.fds[path] = _open_directory(self.stack, _component(path.name), self.fds[root])
                 self.verify(path)
@@ -159,6 +162,8 @@ class MacOSWriteSession(WriteSession):
             raise ValueError("会话已结束或目录不在预览范围内。")
         for path in (root,) if directory == root else (root, directory):
             key = self.expected[path]
+            if self.policy:
+                self.policy.check(path, root=path == root, write=True)
             if _directory_id(path) != key:
                 raise ValueError(f"目录已变化：{path}")
             if key is None:
@@ -184,6 +189,15 @@ class MacOSWriteSession(WriteSession):
             raise ValueError("整理路径或文件身份无效。")
         self._move(source, target, identity)
 
+    def create_stage(self, path):
+        if path.parent != self.folder / ".filesorter" or path.suffix != ".stage":
+            raise ValueError("临时记录路径无效。")
+        self.verify(path.parent)
+        def opener(name, flags):
+            return os.open(_component(name), flags | os.O_NOFOLLOW, 0o600,
+                           dir_fd=self.fds[path.parent])
+        return open(path.name, "xb", opener=opener)
+
     def publish_record(self, source, target):
         if source.parent != self.folder / ".filesorter" or target.parent != source.parent:
             raise ValueError("记录路径超出整理目录。")
@@ -196,7 +210,10 @@ class MacOSWriteSession(WriteSession):
         if source.parent not in self.fds:
             raise ValueError("源目录不存在。")
         src = self.fds[source.parent]
-        key = _file_key(os.stat(old, dir_fd=src, follow_symlinks=False))
+        info = os.stat(old, dir_fd=src, follow_symlinks=False)
+        key = _file_key(info)
+        if self.policy and self.policy.protected(source, info):
+            raise ValueError("源文件受保护或无法读取。")
         if key[0] != self.expected[self.folder][0] or (identity and key != identity[:4]):
             raise ValueError(f"源文件已变化或跨卷：{source}")
         flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
@@ -212,6 +229,9 @@ class MacOSWriteSession(WriteSession):
             self.verify(source.parent)
             self.verify(target.parent)
             dst = self.fds[target.parent]
+            if self.policy and self.policy.protected(
+                    source, os.stat(old, dir_fd=src, follow_symlinks=False)):
+                raise ValueError("移动前文件保护状态发生变化。")
             try:
                 _rename_exclusive(src, source.name, dst, target.name, expected=key)
             except FileExistsError:
@@ -245,12 +265,14 @@ class MacOSWriteSession(WriteSession):
 
 
 @contextmanager
-def _locked_session(folder):
+def _locked_session(folder, policy=None):
     if sys.platform != "darwin" or not folder.is_absolute():
         raise ValueError("需要 macOS 本地绝对目录。")
     import fcntl
 
     with ExitStack() as stack:
+        if policy:
+            policy.check(folder, root=True, write=True)
         root_fd = _open_directory(stack, folder)
         try:
             fcntl.flock(root_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -258,18 +280,36 @@ def _locked_session(folder):
             raise DirectoryBusy("此目录已有整理或撤销任务，请稍后重试。") from exc
         if _directory_id(folder) != _directory_key(os.fstat(root_fd)):
             raise ValueError("加锁期间目录发生变化。")
-        yield MacOSWriteSession(folder, root_fd, stack)
+        yield MacOSWriteSession(folder, root_fd, stack, policy)
 
 
 class MacOSPlatform(FilePlatform):
-    def check_folder(self, folder: Path) -> Never:
-        raise NotImplementedError("macOS 目录安全检查尚未完成，暂不支持预览。")
+    history_platform = "macos"
 
-    def check_directory(self, path: Path) -> Never:
-        raise NotImplementedError("macOS 目录检查尚未开放，暂不支持预览、整理或撤销。")
+    def __init__(self, *, policy=None):
+        self.policy = policy
+
+    @classmethod
+    def for_native_tests(cls):
+        """Exercise real policy without enabling the unfinished desktop/CLI entry points."""
+        return cls(policy=MacOSPolicy.native())
+
+    def check_folder(self, folder: Path):
+        if self.policy is None:
+            raise NotImplementedError("macOS 实机验收尚未完成，暂不支持预览。")
+        self.policy.check(folder, root=True)
+
+    def check_directory(self, path: Path):
+        if self.policy is None:
+            raise NotImplementedError("macOS 目录检查尚未开放，暂不支持预览、整理或撤销。")
+        self.policy.check(path)
 
     def file_info(self, path: Path) -> list[int] | None:
+        if self.policy:
+            self.check_directory(path.parent)
         info = metadata(path)
+        if info is not None and self.policy and self.protected_file(path, info):
+            raise ValueError(f"文件受保护或无法读取：{path}")
         return None if info is None else list(_file_key(info))
 
     def directory_id(self, directory: Path):
@@ -279,9 +319,8 @@ class MacOSPlatform(FilePlatform):
         return stat.S_ISLNK(info.st_mode)
 
     def protected_file(self, path: Path, info: stat_result) -> bool:
-        # Exclude everything until the platform-specific policy is ready.
-        return True
+        return self.policy is None or self.policy.protected(path, info)
 
     def directory_lock(self, folder: Path):
         self.check_folder(folder)
-        return _locked_session(folder)
+        return _locked_session(folder, self.policy)

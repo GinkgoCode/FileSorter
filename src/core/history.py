@@ -1,4 +1,4 @@
-"""Bounded v2/v3 history parsing and v3 writes. Validate before following paths."""
+"""Versioned history reads and Windows v3 writes. Validate before following paths."""
 
 import hashlib
 import json
@@ -7,7 +7,7 @@ import os
 import re
 import sys
 import time
-from pathlib import PureWindowsPath
+from pathlib import PurePosixPath, PureWindowsPath
 
 from platforms.base import FilePlatform
 from . import integrity
@@ -15,6 +15,15 @@ from .organizer import category, check_count
 
 
 MAX_RECORD_BYTES = 4 * 1024 * 1024
+LEGACY_NOTICE = "Windows 旧记录无法验证来源，请仅恢复自己信任的原目录。"
+_BATCH_NAME = re.compile(r"batch-([0-9]{20})(-partial|\.v4)?\.(json|pending|restoring)")
+
+
+def batch_name(path):
+    match = _BATCH_NAME.fullmatch(path.name)
+    if not match:
+        raise ValueError("整理记录文件名或状态异常，请保留原记录。")
+    return int(match[1]), match[2]
 
 
 def plan_bytes(value):
@@ -47,6 +56,8 @@ def save_plan(path, entries, guard):
 
 
 def record(platform: FilePlatform, folder, rows, guard, expected=None, progress=None):
+    if platform.history_platform != "windows":
+        raise ValueError("仅 Windows 可以创建 v3 整理记录。")
     check_count(len(rows))
     platform.check_folder(folder)
     history = folder / ".filesorter"
@@ -101,13 +112,19 @@ def validate_entry(folder, entry):
     return folder / parts[0] / name, target, identity
 
 
-def read_record(platform: FilePlatform, path):
+def read_record(platform: FilePlatform, path, *, device=None):
     before = platform.file_info(path)
     if before is None:
         raise ValueError("找不到整理记录。")
     check_size(before[2])
+    if device is not None and (before[0] != device or not before[1]):
+        raise ValueError("记录跨卷或文件身份无效。")
     with path.open("rb") as stream:
+        if device is not None:
+            integrity.check_open_file(stream, before)
         raw = stream.read(MAX_RECORD_BYTES + 1)
+        if device is not None:
+            integrity.check_open_file(stream, before)
     check_size(len(raw))
     if len(raw) != before[2] or platform.file_info(path) != before:
         raise ValueError("读取期间整理记录发生变化，请重新预览。")
@@ -121,18 +138,55 @@ def unique_fields(pairs):
     return fields
 
 
-def load_plan(platform: FilePlatform, folder, latest):
+def v4_rows(folder, plan):
+    path_type = PureWindowsPath if plan.platform == "windows" else PurePosixPath
+    if not isinstance(folder, path_type):
+        raise ValueError("记录与当前文件系统的路径规则不匹配。")
+    return [(folder.joinpath(*entry.destination), folder.joinpath(*entry.original),
+             entry.identity) for entry in plan.files]
+
+
+def check_previous_record(platform: FilePlatform, folder, latest):
+    """Validate legacy metadata before sorting, without inspecting previously sorted files."""
+    try:
+        _, digest = load_plan(platform, folder, latest)
+    except (ValueError, OSError) as exc:
+        raise ValueError(f"无法验证上次整理记录，已暂停新整理。{exc}\n"
+                         "请保留文件和 .filesorter 记录，核对独立备份。请勿手改记录。") from exc
+    return digest
+
+
+def load_plan(platform: FilePlatform, folder, latest, *, store=None):
+    """Only explicitly configured readers may authenticate v4. Never retry as legacy."""
+    _, marker = batch_name(latest)
     raw = read_record(platform, latest)
+    if marker == ".v4":
+        if store is None:
+            raise ValueError("检测到 v4 记录，当前版本尚未开放 v4 恢复。请保留原记录。")
+        from .auth_v4 import verify
+
+        plan = verify(raw, filename=latest.name, platform=platform.history_platform,
+                      root=platform.directory_id(folder), store=store)
+        validated = [(src, dst, list(identity)) for src, dst, identity in v4_rows(folder, plan)]
+        return validated, plan.raw_digest
+
     try:
         data = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_fields)
     except (ValueError, RecursionError) as exc:
         raise ValueError(f"整理记录损坏或格式异常，已停止操作：{latest.name}") from exc
-    if (not isinstance(data, dict) or type(data.get("version")) is not int
-            or data["version"] not in (1, 2, 3) or not isinstance(data.get("files"), list)):
+    if not isinstance(data, dict) or type(data.get("version")) is not int:
+        raise ValueError(f"无法识别整理记录：{latest}")
+    if data["version"] == 4:
+        raise ValueError("v4 记录缺少匹配的 .v4 文件名标记，已停止操作。")
+    if data["version"] not in (1, 2, 3) or not isinstance(data.get("files"), list):
         raise ValueError(f"无法识别整理记录：{latest}")
     if data["version"] == 1:
         raise ValueError("旧版记录（v1）缺少文件内容摘要，已停止自动撤销。"
                          "请保留原记录，对照备份人工核查文件内容和位置。")
+    if platform.history_platform != "windows":
+        raise ValueError("此旧版记录仅允许在原 Windows 环境中撤销。")
+    if marker == "-partial" and data["version"] != 2:
+        raise ValueError("旧版部分整理记录与版本不匹配。")
     check_count(len(data["files"]))
     fields = {"version", "files", "checksum"} if data["version"] == 3 else {"version", "files"}
     if set(data) != fields:

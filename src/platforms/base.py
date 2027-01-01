@@ -56,12 +56,18 @@ class WriteSession(ABC):
         """Recheck source and parents. Never replace a target or copy then delete."""
 
     @abstractmethod
+    def create_stage(self, path: Path):
+        """Exclusively open a new temporary history file in the prepared directory."""
+
+    @abstractmethod
     def publish_record(self, source: Path, target: Path) -> None:
         """Rename a history file within .filesorter, refusing an occupied target."""
 
 
 class FilePlatform(ABC):
     """Preview operations are read-only. All mutations require a write session."""
+
+    history_platform: str | None = None
 
     @abstractmethod
     def check_folder(self, folder: Path) -> None:

@@ -45,6 +45,30 @@ class GUI(unittest.TestCase):
  def same(self,p):
     st=p.stat();p.write_bytes(b'xyz');os.utime(p,ns=(st.st_atime_ns,st.st_mtime_ns))
     self.assertEqual((st.st_ino,st.st_size,st.st_mtime_ns),(p.stat().st_ino,p.stat().st_size,p.stat().st_mtime_ns))
+ def test_settled_pending_cannot_bypass_newer_v4(self):
+    from unittest.mock import Mock
+    from core.auth_v4 import sign_new
+    from core.history_v4 import Entry
+    core=ui['core']
+    self.put('样本.txt')
+    rows=list(core.preview(self.r))
+    with core.directory_lock(self.r) as guard:
+        guard.prepare(core.snapshot(self.r,rows))
+        pending,_=core.record(self.r,rows,guard)
+    newer=self.put('另一份.txt')
+    batch=f"batch-{int(pending.stem.split('-')[1])+1:020d}"
+    entry=Entry((newer.name,),('文档',newer.name),core.FileIdentity(*core.fingerprint(newer)))
+    store=Mock()
+    store.read.return_value=bytes(range(32))
+    raw=sign_new(batch=batch,platform='windows',root=core.directory_id(self.r),files=(entry,),store=store)
+    self.put(f'.filesorter/{batch}.v4.json',raw)
+    (self.r/'文档').mkdir()
+    newer.rename(self.r/'文档'/newer.name)
+    before=self.snap()
+    self.click(a.choose,'v4')
+    self.assertEqual(a.start.cget('state'),'disabled')
+    self.askokcancel.assert_not_called()
+    self.assertEqual(self.snap(),before)
  def test_uncertain_move_preserves_full_pending_plan(self):
     self.put('one.txt');self.put('two.txt')
     self.click(a.choose)
@@ -222,13 +246,35 @@ class GUI(unittest.TestCase):
     self.assertIn('请勿手改记录',self.showerror.call_args.args[1])
     self.assertEqual(self.snap(),before)
     self.assertEqual(a.start.cget('state'),'disabled')
+ def test_damaged_latest_blocks_new_batch(self):
+    self.batch()
+    path=next((self.r/'.filesorter').glob('*.json'))
+    path.write_bytes(path.read_bytes()[:-1])
+    self.put('新增.txt')
+    before=self.snap()
+    self.click(a.choose,'记录')
+    self.assertEqual(a.start.cget('state'),'disabled')
+    self.assertEqual(self.snap(),before)
+ def test_record_damaged_after_sort_preview(self):
+    self.batch()
+    self.put('新增.txt')
+    self.click(a.refresh)
+    path=next((self.r/'.filesorter').glob('*.json'))
+    path.write_bytes(path.read_bytes()[:-1])
+    before=self.snap()
+    self.click(a.start,'记录')
+    self.assertEqual(self.snap(),before)
  def test_v2_restore(self):
     self.batch()
     p=next((self.r/'.filesorter').glob('*.json'))
     data=json.loads(p.read_text(encoding='utf8'))
     data.pop('checksum');data['version']=2
     p.write_text(json.dumps(data),encoding='utf8')
-    self.click(a.undo);self.click(a.start)
+    self.click(a.undo)
+    self.assertIn('可信目录',a.status.cget('text'))
+    self.click(a.start)
+    self.assertIn('无法验证来源',self.askokcancel.call_args.args[1])
+    self.assertEqual(json.loads(p.read_bytes()),data)
     for name in ('a.pdf','b.jpg'):
         self.assertEqual((self.r/name).read_bytes(),b'abc')
  def test_backup_reminder_before_sort(self):

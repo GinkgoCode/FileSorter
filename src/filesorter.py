@@ -6,7 +6,7 @@ from functools import partial
 from pathlib import Path
 
 from core import history, integrity, organizer, recovery
-from core.history import MAX_RECORD_BYTES, plan_bytes, save_plan
+from core.history import LEGACY_NOTICE, MAX_RECORD_BYTES, plan_bytes, save_plan
 from core.organizer import MAX_RECORD_FILES, category
 from core.recovery import finish_batch, interruption_message, record_interruption
 from platforms import current_platform
@@ -95,6 +95,8 @@ def main():
 
 def run_cli(folder, args, guard=None):
     rows, identities, batch = review(folder, args.undo)
+    if batch.legacy:
+        print(LEGACY_NOTICE)
     if batch.recovery and rows:
         print(f"检测到未完成批次，记录 {batch.total} 个文件，待恢复 {len(rows)} 个。")
         if not args.undo:

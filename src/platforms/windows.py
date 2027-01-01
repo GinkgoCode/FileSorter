@@ -188,6 +188,12 @@ class WindowsWriteSession(WriteSession):
                 raise ValueError(f"源文件已变化：{source}")
             rename_handle(handle, target)
 
+    def create_stage(self, path):
+        if path.parent != self.folder / ".filesorter" or path.suffix != ".stage":
+            raise ValueError("临时记录路径无效。")
+        self.verify(path.parent)
+        return path.open("xb")
+
     def publish_record(self, source: Path, target: Path) -> None:
         history = self.folder / ".filesorter"
         if source.parent != history or target.parent != history:
@@ -240,6 +246,7 @@ def directory_lock(folder):
 
 
 class WindowsPlatform(FilePlatform):
+    history_platform = "windows"
     check_folder = staticmethod(check_folder)
     check_directory = staticmethod(check_directory)
     file_info = staticmethod(file_info)

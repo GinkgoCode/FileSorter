@@ -221,13 +221,91 @@ class Extra(Tests):
     with self.assertRaisesRegex(ValueError,'重新预览'):
         core.begin_batch(batch,True,guard=None)
     self.assertTrue(f.exists())
+ def test_damaged_latest_blocks_new_batch(self):
+    self.batch()
+    path,_=self.log()
+    path.write_bytes(path.read_bytes()[:-1])
+    self.put('新增.txt')
+    self.unchanged('--undo','--yes',code=2)
+    self.assertIn('请勿手改记录',self.unchanged('--yes',code=2))
+ def test_sort_rechecks_previous_record_before_write(self):
+    self.batch()
+    path,_=self.log()
+    _,_,batch=core.review(self.r,False)
+    path.write_bytes(path.read_bytes()+b' ')
+    with self.assertRaisesRegex(ValueError,'重新预览'):
+        core.begin_batch(batch,False,guard=None)
+ def test_sort_after_normal_edit(self):
+    self.batch()
+    self.put('图片/b.jpg',b'edited')
+    self.put('新增.txt')
+    self.cli('--yes')
+    self.assertEqual((self.r/'文档/新增.txt').read_bytes(),b'x')
+    self.assertEqual((self.r/'图片/b.jpg').read_bytes(),b'edited')
+ def test_bad_checksum_blocks_sort_even_with_settled_record(self):
+    self.batch()
+    path,data=self.log()
+    self.put('新增.txt')
+    rows=list(core.preview(self.r))
+    with core.directory_lock(self.r) as guard:
+        guard.prepare(core.snapshot(self.r,rows))
+        pending,_=core.record(self.r,rows,guard)
+    data['checksum']='0'*64
+    path.write_bytes(core.plan_bytes(data))
+    for suffix in ('.pending','.restoring'):
+        if pending.suffix!=suffix:
+            pending=pending.rename(pending.with_suffix(suffix))
+        self.assertIn('完整性',self.unchanged('--yes',code=2))
  def test_v2_undo_compatibility(self):
     self.batch()
     f,d=self.log()
     f.write_bytes(core.plan_bytes({'version':2,'files':d['files']}))
-    self.cli('--undo','--yes')
+    self.assertIn('无法验证来源',self.unchanged('--undo'))
+    self.assertIn('无法验证来源',self.cli('--undo','--yes'))
+    self.assertEqual(f.read_bytes(),core.plan_bytes({'version':2,'files':d['files']}))
     self.assertEqual((self.r/'a.pdf').read_bytes(),b'x')
     self.assertEqual((self.r/'b.jpg').read_bytes(),b'x')
+ def add_v4(self,source,number):
+    from unittest.mock import Mock
+    from core.auth_v4 import sign_new
+    from core.history_v4 import Entry
+    store=Mock()
+    store.read.return_value=bytes(range(32))
+    batch=f'batch-{number:020d}'
+    entry=Entry((source.name,),('文档',source.name),core.FileIdentity(*core.fingerprint(source)))
+    raw=sign_new(batch=batch,platform='windows',root=core.directory_id(self.r),files=(entry,),store=store)
+    return self.put(f'.filesorter/{batch}.v4.json',raw)
+ def test_newer_v4_blocks_legacy_writes_and_undo(self):
+    self.batch()
+    self.add_v4(self.put('新.txt'),10**20-1)
+    for flags in [('--yes',),('--undo','--yes')]:
+        self.assertIn('v4',self.unchanged(*flags,code=2))
+ def test_older_v4_preserved_during_v3_undo(self):
+    self.batch()
+    v4=self.add_v4(self.put('备注.txt'),1)
+    before=v4.read_bytes()
+    self.cli('--undo','--yes')
+    self.assertEqual(v4.read_bytes(),before)
+    self.assertEqual((self.r/'a.pdf').read_bytes(),b'x')
+ def test_settled_pending_cannot_bypass_newer_v4(self):
+    source=self.put('样本.txt')
+    rows=list(core.preview(self.r))
+    with core.directory_lock(self.r) as guard:
+        guard.prepare(core.snapshot(self.r,rows))
+        pending,_=core.record(self.r,rows,guard)
+    newer=self.put('另一份.txt')
+    self.add_v4(newer,int(pending.stem.split('-')[1])+1)
+    (self.r/'文档').mkdir()
+    newer.rename(self.r/'文档'/newer.name)
+    for suffix in ('.pending','.restoring'):
+        if suffix != pending.suffix:
+            pending=pending.rename(pending.with_suffix(suffix))
+        for flags in [('--undo','--yes'),('--yes',)]:
+            with self.subTest(suffix=suffix,flags=flags):
+                self.assertIn('v4',self.unchanged(*flags,code=2))
+    source.rename(self.r/'文档'/source.name)
+    recovery,_,batch=core.review(self.r,True)
+    self.assertEqual((len(recovery),batch.path),(1,pending))
  def make_legacy(self,f):
     d=json.loads(f.read_text(encoding='utf8'));d['version']=1;d.pop('checksum')
     for e in d['files']:e[2].pop()

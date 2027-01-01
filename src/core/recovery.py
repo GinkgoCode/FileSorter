@@ -27,10 +27,16 @@ class Batch(NamedTuple):
     remaining: int = 0
     digest: bytes = b""
     settled_digest: bytes = b""
+    previous: Path | None = None
+    previous_digest: bytes = b""
 
     @property
     def recovery(self):
         return self.path is not None and self.path.suffix != ".json"
+
+    @property
+    def legacy(self):
+        return self.path is not None and ".v4." not in self.path.name
 
 
 def review(platform: FilePlatform, folder, undo):
@@ -41,34 +47,53 @@ def review(platform: FilePlatform, folder, undo):
     if metadata(history_dir) is None:
         return [], [], Batch()
     latest = active = None
+    seen = set()
+    newest = -1
     for path in history_dir.iterdir():
-        if not path.name.startswith("batch-"):
+        if not path.name.casefold().startswith("batch-"):
             continue
+        if path.suffix in (".failed", ".interrupted", ".tmp", ".stage"):
+            continue
+        number, _ = history.batch_name(path)
+        if number in seen:
+            raise ValueError("存在相同编号的多份整理记录，请核对后再操作。")
+        seen.add(number)
         if path.suffix in (".pending", ".restoring"):
             if active is not None:
                 raise ValueError("存在多份未完成记录，请先核查文件位置和整理记录。")
             active = path
-        elif path.suffix == ".json" and (latest is None or path > latest):
-            latest = path
-    settled = None
-    settled_digest = b""
+        elif number > newest:
+            latest, newest = path, number
+    latest_is_v4 = latest is not None and latest.name.endswith(".v4.json")
+    batch = Batch()
     if active:
         path = active
         rows, ids, total, digest = read_batch(platform, folder, path)
-        if rows or path.suffix == ".restoring":
+        # Only outstanding recovery work takes priority over a completed v4 batch.
+        if rows:
             return rows, ids, Batch(path, total, remaining=len(rows), digest=digest)
-        # No move took place. Keep the previous undo available even in previews.
-        settled = path
-        settled_digest = digest
-    if latest is None or not undo:
-        return [], [], Batch(settled=settled, settled_digest=settled_digest)
+        if path.suffix == ".restoring":
+            batch = Batch(path, total, digest=digest)
+        else:
+            # A zero-move attempt leaves the previous undo available.
+            batch = Batch(settled=path, settled_digest=digest)
+    if latest_is_v4:
+        raise ValueError("最新批次为 v4，当前版本尚未开放 v4 恢复，请保留原记录。")
+    if latest is None:
+        return [], [], batch
+    if not undo:
+        digest = history.check_previous_record(platform, folder, latest)
+        return [], [], batch._replace(previous=latest, previous_digest=digest)
+    if batch.recovery:
+        return [], [], batch
     rows, ids, total, digest = read_batch(platform, folder, latest)
-    return rows, ids, Batch(latest, total, settled, digest=digest, settled_digest=settled_digest)
+    return rows, ids, batch._replace(path=latest, total=total, digest=digest)
 
 
 def begin_batch(platform: FilePlatform, batch, undo, guard):
     """Called only under the writer lock after user confirmation."""
-    for path, expected in ((batch.path, batch.digest), (batch.settled, batch.settled_digest)):
+    for path, expected in ((batch.path, batch.digest), (batch.settled, batch.settled_digest),
+                           (batch.previous, batch.previous_digest)):
         if path and hashlib.sha256(history.read_record(platform, path)).digest() != expected:
             raise ValueError("整理记录已变化，请重新预览。")
     if batch.settled:

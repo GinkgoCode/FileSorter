@@ -1,0 +1,3 @@
+# CPython 3.14 universal2 wheels. Keychain calls use test doubles.
+pyobjc-core==13.1 --hash=sha256:46f7e1cbc9280c2ec6affb8d7ff463912c8f19b4718ae94add0f392340180125
+pyobjc-framework-Cocoa==13.1 --hash=sha256:72f64c1990c424ccaa5ebc3014860220003b28269c41e35b0ad9f104e84baa43

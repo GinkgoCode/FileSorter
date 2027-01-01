@@ -1,0 +1,49 @@
+name: FileSorter platform tests
+
+on:
+  push:
+    branches: [feature/macos-support]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: filesorter-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.runner }} / ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2025
+            arch: x64
+          - runner: macos-26
+            arch: arm64
+          - runner: macos-26-intel
+            arch: x64
+    env:
+      PYTHONUTF8: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+          architecture: ${{ matrix.arch }}
+
+      - name: Install macOS file metadata bridge
+        if: runner.os == 'macOS'
+        run: >-
+          python -m pip install --disable-pip-version-check --no-cache-dir
+          --only-binary=:all: --require-hashes -r .github/ci/macos-requirements.txt
+
+      - name: Run native, shared and desktop tests
+        run: python -I -B -X utf8 .github/ci/platform_tests.py ${{ runner.os }} ${{ matrix.arch }}

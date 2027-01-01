@@ -80,10 +80,43 @@ class SessionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.session.verify(self.root)
 
+    def test_stage_uses_pinned_history_and_exclusive_open(self):
+        logs = self.root / ".filesorter"
+        self.keys[logs] = (1, 5)
+        self.fs.open.side_effect = [5, 6]
+        self.session.prepare({self.root: (1, 2), logs: (1, 5)})
+        self.fs.O_NOFOLLOW = 64
+        with patch.object(macos, "open", create=True) as opened:
+            self.session.create_stage(logs / "plan.stage")
+            self.assertEqual(opened.call_args.args, ("plan.stage", "xb"))
+            opener = opened.call_args.kwargs["opener"]
+            self.assertEqual(opener("plan.stage", 2), 6)
+            self.fs.open.assert_called_with(b"plan.stage", 66, 0o600, dir_fd=5)
+            with self.assertRaises(ValueError):
+                self.session.create_stage(self.root / "plan.stage")
+
     def test_source_replaced(self):
         self.info.st_ino = 8
         with self.assertRaises(ValueError):
             self.move()
+        self.rename.assert_not_called()
+
+    def test_policy_revoked_after_prepare(self):
+        policy = self.session.policy = Mock()
+        self.session.prepare(self.keys)
+        policy.check.side_effect = PermissionError("revoked")
+        with self.assertRaises(PermissionError):
+            self.session.move_one(self.source, self.target, self.identity)
+        policy.check.assert_called_with(self.root, root=True, write=True)
+        self.fs.read.assert_not_called()
+        self.rename.assert_not_called()
+
+    def test_file_protected_after_digest(self):
+        policy = self.session.policy = Mock()
+        policy.protected.side_effect = [False, True]
+        with self.assertRaisesRegex(ValueError, "保护状态"):
+            self.move()
+        self.assertEqual(policy.protected.call_count, 2)
         self.rename.assert_not_called()
 
     def test_content_changed_before_move(self):
