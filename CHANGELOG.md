@@ -1,11 +1,12 @@
 # 更新记录
 
-## 0.2.0-beta（未发布）
+## [0.2.0-beta（预发布）](https://github.com/GinkgoCode/FileSorter/releases/tag/v0.2.0-beta)
 
-### macOS 桌面版（测试中）
+### macOS 桌面版
 
 - 新增本地文件夹分类预览、确认整理和撤销。重名时保留已有文件，恢复前检查内容变化。
-- 使用独立的 v4 记录和当前用户的本地密钥。默认打包为只读版，完整包需在构建时指定。[查看说明](docs/macos.md)
+- [Mac 通用版 ZIP](https://github.com/GinkgoCode/FileSorter/releases/download/v0.2.0-beta/FileSorter-v0.2.0-beta-macOS-universal2.zip) 支持 Apple 芯片与 Intel，包含完整整理和撤销功能。应用仅使用临时签名，未使用 Developer ID 分发签名，也未经 Apple 公证。
+- 使用独立的 v4 记录和当前用户的本地密钥。自行构建时默认打包为只读版，完整包需在构建时指定。[查看说明](docs/macos.md)
 
 ### Windows
 
@@ -14,8 +15,7 @@
 - 新增 v3 批次校验，保留 v2 撤销支持。桌面版和命令行都拒绝缺少内容摘要的 v1 记录。旧版 v0.1.0-beta 无法读取 v3。
 - 每批最多 10,000 个文件，单份记录最大 4 MiB。遇到异常路径、无效字段或校验失败时停止操作。
 - 中断提示显示本次移动数量、源路径、目标路径及下一步操作。[查看恢复指引](docs/使用说明.md)
-
-以上改动尚未发布。早期 Windows 候选包触发的 360 告警原因仍未查明。
+- Windows 仅提供[源码 ZIP](https://github.com/GinkgoCode/FileSorter/archive/refs/tags/v0.2.0-beta.zip)。早期候选 EXE 触发的 360 告警原因仍未查明。请保留安全防护。
 
 ## 0.1.0-beta（2026-12-30，源码预发布）
 

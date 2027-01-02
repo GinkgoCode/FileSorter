@@ -2,11 +2,11 @@
 
 [返回主页](../README.md) · [使用说明](使用说明.md) · [构建说明](构建说明.txt)
 
-## v0.2.0-beta 开发阶段（未发布）
+## v0.2.0-beta 预发布验证
 
-### 跨平台开发分支
+### 跨平台自动化测试
 
-[ae64786 自动化测试](https://github.com/GinkgoCode/FileSorter/actions/runs/53128928302)使用 Python 3.14.11。三个环境合计通过 528 次测试，包含重复运行的公共用例。
+[主分支 84bf089 自动化测试](https://github.com/GinkgoCode/FileSorter/actions/runs/53161397013)在三个环境中合计通过 528 次测试，包含各平台重复运行的公共用例。[早期开发分支测试记录](https://github.com/GinkgoCode/FileSorter/actions/runs/53128928302)
 
 | 环境 | 通过次数 |
 | --- | ---: |
@@ -14,7 +14,13 @@
 | macOS 26 Apple 芯片 | 171 |
 | macOS 26 Intel | 171 |
 
-[Universal 2 完整包验收](https://github.com/GinkgoCode/FileSorter/actions/runs/53131194356)在两种 Mac 架构上验证了应用启动和窗口显示。Apple 芯片实机另用文件副本验证了整理、重启后撤销、重名保留和修改后拒绝撤销。Intel 尚未做同等人工验收。以上结果不能确定最低支持版本。
+### Mac 通用版
+
+[启动测试](https://github.com/GinkgoCode/FileSorter/actions/runs/53155768908)在 macOS 15.8.3 和 26.7.3 上分别覆盖 Apple 芯片与 Intel。四个环境使用同一份 ZIP，验证了应用启动和窗口显示。更早系统尚未验证。
+
+[发布包](https://github.com/GinkgoCode/FileSorter/releases/download/v0.2.0-beta/FileSorter-v0.2.0-beta-macOS-universal2.zip)沿用 `d362411` 的应用代码。通过 GitHub 草稿重新下载的 ZIP 与验收包逐字节一致。其 SHA-256 为 `922817d434ba2fbc171d5b0062ac424d8f8b3a1bfd79743dc5ed83bc4ffe2b90`。
+
+[早期版本](https://github.com/GinkgoCode/FileSorter/actions/runs/53131194356)另在 Apple 芯片实机上用文件副本验证了整理、重启后撤销、重名保留和修改后拒绝撤销。这些手动操作使用的是较早的包。Intel 尚未做同等人工验收。
 
 ### 早期 Windows 源码回归
 

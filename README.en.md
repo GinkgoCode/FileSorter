@@ -1,6 +1,6 @@
 ![FileSorter for Windows and macOS](assets/banner-en.png)
 
-[![Development snapshot v0.2.0-beta](https://img.shields.io/badge/dev-v0.2.0--beta-6554C0)](CHANGELOG.md)
+[![Pre-release v0.2.0-beta](https://img.shields.io/badge/release-v0.2.0--beta-6554C0)](https://github.com/GinkgoCode/FileSorter/releases/tag/v0.2.0-beta)
 [![Windows x64](https://img.shields.io/badge/Windows-x64-1267C4)](docs/使用说明.md)
 [![macOS on Apple silicon and Intel](https://img.shields.io/badge/macOS-Apple%20Silicon%20%2F%20Intel-343C50)](docs/macos.md)
 [![Main branch platform tests](https://github.com/GinkgoCode/FileSorter/actions/workflows/platform-tests.yml/badge.svg?branch=main)](https://github.com/GinkgoCode/FileSorter/actions/workflows/platform-tests.yml?query=branch%3Amain)
@@ -21,27 +21,29 @@ Sorting and undo work offline. The interface, command output and category names 
 
 ## Download and setup
 
-**[Download the source ZIP for Windows and macOS](https://github.com/GinkgoCode/FileSorter/archive/d3624119e86ef4c9933694783036d8b0266e0df4.zip)** · [Test results for this snapshot](https://github.com/GinkgoCode/FileSorter/actions/runs/53154971584)
+**[Download the Mac app ZIP](https://github.com/GinkgoCode/FileSorter/releases/download/v0.2.0-beta/FileSorter-v0.2.0-beta-macOS-universal2.zip)** · [SHA-256 checksum](https://github.com/GinkgoCode/FileSorter/releases/download/v0.2.0-beta/FileSorter-v0.2.0-beta-macOS-universal2.zip.sha256) · **[Download source ZIP for Windows / macOS](https://github.com/GinkgoCode/FileSorter/archive/refs/tags/v0.2.0-beta.zip)**
 
-This tested development snapshot of `v0.2.0-beta` requires Python. No Windows EXE or Mac app has been released.
+[v0.2.0-beta release notes](https://github.com/GinkgoCode/FileSorter/releases/tag/v0.2.0-beta) · [Cross-platform test results](https://github.com/GinkgoCode/FileSorter/actions/runs/53161397013)
 
 | Platform | Preview, sort and undo | Guides in Chinese |
 | --- | --- | --- |
 | Windows x64 | Desktop and command line | [Windows guide](docs/使用说明.md) |
-| macOS on Apple silicon or Intel | Desktop, in testing | [Mac guide](docs/macos.md) |
+| macOS on Apple silicon or Intel | Universal 2 desktop app | [Mac guide](docs/macos.md) |
 
-The earlier [v0.1.0-beta release](https://github.com/GinkgoCode/FileSorter/releases/tag/v0.1.0-beta) contains Windows source only. It predates Mac support, automatic interruption checks and v3 records.
+**Mac users** can unzip the Mac app and double-click `FileSorter.app`. Python is bundled. **Windows users** should download the source ZIP. This release does not include a Windows EXE.
 
 > [!WARNING]
-> During a test of a Windows EXE, 360 displayed a ransomware alert while FileSorter was moving files. The cause remains unresolved. Keep security protections enabled. [Read the test record in Chinese](docs/testing.md).
+> **Mac** — The app has an ad hoc signature only. It lacks Developer ID signing and Apple notarization, so macOS may block it. Keep system protections enabled. You can also [run from source](#macos).
+>
+> **Windows** — During a test of a Windows EXE, 360 displayed a ransomware alert while FileSorter was moving files. The cause remains unresolved. Keep security protections enabled. [Read the test record in Chinese](docs/testing.md).
 >
 > **Sorting moves the original files.** Back up important data and try the app with copies first.
 
-Install standard Python 3.14 with Tk and extract the entire ZIP. Open a shell in the folder containing `README.md` and follow the instructions for your platform.
+## Run from source
 
 ### Windows
 
-Run this command in PowerShell. The desktop app needs no packaging tools.
+Install Python 3.14 with Tk and extract the entire source ZIP. Open PowerShell in the folder containing `README.md` and run the following command.
 
 ```powershell
 py -3.14 src/FileSorter.pyw
@@ -49,7 +51,7 @@ py -3.14 src/FileSorter.pyw
 
 ### macOS
 
-Run these commands in Terminal. Installing the dependencies requires internet access. For subsequent launches, run only the last command from the same folder.
+Install Python 3.14 with Tk and extract the entire source ZIP. Open Terminal in the folder containing `README.md` and run these commands. Installing the dependencies requires internet access. For subsequent launches, run only the last command from the same folder.
 
 ```sh
 python3.14 -m venv .venv
@@ -59,7 +61,7 @@ python3.14 -m venv .venv
 
 Choose a local subfolder of your home directory. Avoid iCloud, other synced folders, network shares and external drives. Look for **文件整理助手** (File Organizer) in the window title. The separate **只读预览** (Read-only Preview) build cannot move files.
 
-The Universal 2 test app [launched successfully](https://github.com/GinkgoCode/FileSorter/actions/runs/53155768908) on both Apple silicon and Intel running macOS 15.8.3 and 26.7.3. Earlier versions remain unverified. The test app uses an ad hoc signature and has no Developer ID signature or Apple notarization.
+The Universal 2 app [launched successfully](https://github.com/GinkgoCode/FileSorter/actions/runs/53155768908) on both Apple silicon and Intel running macOS 15.8.3 and 26.7.3. Earlier versions remain unverified.
 
 ## Quick start
 
@@ -92,7 +94,7 @@ Keep the hidden `.filesorter` directory in the folder you sorted. It contains op
 - Desktop previews read files to calculate SHA-256 hashes. Large files can take time.
 - FileSorter prevents multiple instances on one computer from writing to the same folder at once. Other apps and computers can still change files.
 - Windows skips hidden files, system files, dotfiles, symbolic links and other reparse points. Drive roots, your home directory and protected system folders are off limits.
-- On Windows, a batch can contain up to 10,000 files. Each record must fit within 4 MiB. The development build supports v2 and v3 records and rejects v1 records because they lack file hashes. Use the build that created a v3 record to restore its files.
+- On Windows, a batch can contain up to 10,000 files. Each record must fit within 4 MiB. Version 0.2.0-beta supports v2 and v3 records and rejects v1 records because they lack file hashes. Use the build that created a v3 record to restore its files.
 - See the [Windows guide](docs/使用说明.md) and [Mac guide](docs/macos.md) for details in Chinese.
 
 </details>

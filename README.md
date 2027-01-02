@@ -1,6 +1,6 @@
 ![FileSorter 文件整理助手，适用于 Windows 和 macOS](assets/banner.png)
 
-[![开发版 v0.2.0-beta](https://img.shields.io/badge/dev-v0.2.0--beta-6554C0)](CHANGELOG.md)
+[![预发布版 v0.2.0-beta](https://img.shields.io/badge/release-v0.2.0--beta-6554C0)](https://github.com/GinkgoCode/FileSorter/releases/tag/v0.2.0-beta)
 [![Windows x64](https://img.shields.io/badge/Windows-x64-1267C4)](docs/使用说明.md)
 [![macOS Apple 芯片与 Intel](https://img.shields.io/badge/macOS-Apple%20Silicon%20%2F%20Intel-343C50)](docs/macos.md)
 [![主分支跨平台测试](https://github.com/GinkgoCode/FileSorter/actions/workflows/platform-tests.yml/badge.svg?branch=main)](https://github.com/GinkgoCode/FileSorter/actions/workflows/platform-tests.yml?query=branch%3Amain)
@@ -21,27 +21,29 @@
 
 ## 下载与安装
 
-**[下载 Windows 和 macOS 共用的开发版源码 ZIP](https://github.com/GinkgoCode/FileSorter/archive/d3624119e86ef4c9933694783036d8b0266e0df4.zip)** · [查看对应的测试结果](https://github.com/GinkgoCode/FileSorter/actions/runs/53154971584)
+**[下载 Mac 应用 ZIP](https://github.com/GinkgoCode/FileSorter/releases/download/v0.2.0-beta/FileSorter-v0.2.0-beta-macOS-universal2.zip)** · [SHA-256 校验文件](https://github.com/GinkgoCode/FileSorter/releases/download/v0.2.0-beta/FileSorter-v0.2.0-beta-macOS-universal2.zip.sha256) · **[下载 Windows / macOS 源码 ZIP](https://github.com/GinkgoCode/FileSorter/archive/refs/tags/v0.2.0-beta.zip)**
 
-这是已测试的 `v0.2.0-beta` 开发快照，需用 Python 启动。当前没有正式发布的 Windows EXE 或 Mac 应用。
+[v0.2.0-beta 发布说明](https://github.com/GinkgoCode/FileSorter/releases/tag/v0.2.0-beta) · [跨平台测试结果](https://github.com/GinkgoCode/FileSorter/actions/runs/53161397013)
 
 | 平台 | 可用功能 | 使用指南 |
 | --- | --- | --- |
 | Windows x64 | 桌面版与命令行，支持预览、整理和撤销 | [Windows 使用说明](docs/使用说明.md) |
-| macOS · Apple 芯片 / Intel | 桌面版测试中，支持预览、整理和撤销 | [Mac 使用说明](docs/macos.md) |
+| macOS · Apple 芯片 / Intel | 通用桌面版，支持预览、整理和撤销 | [Mac 使用说明](docs/macos.md) |
 
-[已发布的 v0.1.0-beta](https://github.com/GinkgoCode/FileSorter/releases/tag/v0.1.0-beta) 仅提供 Windows 源码，不含 Mac 支持、新版中断检测和 v3 记录支持。
+**Mac 用户**可直接解压 Mac 应用 ZIP，双击 `FileSorter.app`，无需另装 Python。**Windows 用户**请下载源码 ZIP，本版不提供 EXE。
 
 > [!WARNING]
-> Windows 候选 EXE 曾在移动文件时触发 360 勒索软件告警，原因尚未确认。请保留安全防护。[查看测试记录](docs/testing.md)
+> **Mac** 应用仅使用临时签名（ad hoc），没有 Developer ID 分发签名，也未经 Apple 公证。macOS 可能阻止启动。请保留系统防护，也可[从源码运行](#macos)。
+>
+> **Windows** 候选 EXE 曾在移动文件时触发 360 勒索软件告警，原因尚未确认。请保留安全防护。[查看测试记录](docs/testing.md)
 >
 > **整理会移动原文件。** 请先备份重要资料，用副本试一次。
 
-安装带 Tk 的标准版 Python 3.14，完整解压源码。在包含 `README.md` 的文件夹中，按系统选择下面一组命令。
+## 从源码运行
 
 ### Windows
 
-在 PowerShell 中运行以下命令。桌面版无需安装打包工具。
+安装带 Tk 的 Python 3.14，解压源码 ZIP。在包含 `README.md` 的文件夹中打开 PowerShell，运行以下命令。
 
 ```powershell
 py -3.14 src/FileSorter.pyw
@@ -49,7 +51,7 @@ py -3.14 src/FileSorter.pyw
 
 ### macOS
 
-在终端中依次运行以下命令。首次安装依赖需要联网，之后只需运行最后一行。
+安装带 Tk 的 Python 3.14，解压源码 ZIP。在包含 `README.md` 的文件夹中打开终端，依次运行以下命令。首次安装依赖需要联网，之后只需运行最后一行。
 
 ```sh
 python3.14 -m venv .venv
@@ -59,7 +61,7 @@ python3.14 -m venv .venv
 
 请在个人主目录下选择普通本地子文件夹，避开 iCloud、其他同步目录、网络共享和外接盘。窗口标题为“文件整理助手”时可以整理和撤销。“只读预览”版只能查看分类结果。
 
-Mac 通用测试包已在 macOS 15.8.3 和 26.7.3 的 Apple 芯片及 Intel 环境中[验证启动](https://github.com/GinkgoCode/FileSorter/actions/runs/53155768908)。更早系统的兼容性尚未确认。测试包未使用 Developer ID 分发签名，也未经过 Apple 公证。
+Mac 通用版已在 macOS 15.8.3 和 26.7.3 的 Apple 芯片及 Intel 环境中[验证启动](https://github.com/GinkgoCode/FileSorter/actions/runs/53155768908)。更早系统的兼容性尚未确认。
 
 ## 快速上手
 
@@ -92,7 +94,7 @@ Mac 通用测试包已在 macOS 15.8.3 和 26.7.3 的 Apple 芯片及 Intel 环�
 - 桌面版预览会读取文件并计算 SHA-256。大文件较多时，请等待校验完成。
 - 同一台电脑的多个 FileSorter 实例不能同时写入同一目录。其他软件或其他电脑仍可能修改文件。
 - Windows 会跳过隐藏文件、系统文件、点开头的文件、符号链接和其他重解析点。不能选择盘符根目录、用户主目录或受保护的系统目录。
-- Windows 每批最多 10,000 个文件，单份记录最大 4 MiB。开发版支持撤销 v2、v3 记录，拒绝缺少文件摘要的 v1 记录。请用生成 v3 记录的开发版恢复该批文件。
+- Windows 每批最多 10,000 个文件，单份记录最大 4 MiB。v0.2.0-beta 支持撤销 v2、v3 记录，拒绝缺少文件摘要的 v1 记录。请用生成 v3 记录的版本恢复该批文件。
 - 更多细节见 [Windows 分类与恢复说明](docs/使用说明.md)和 [Mac 目录与恢复说明](docs/macos.md)。
 
 </details>

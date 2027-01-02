@@ -2,11 +2,26 @@
 
 [返回主页](../README.md) · [测试范围](testing.md)
 
-v0.2.0-beta 正在测试，尚未正式发布 Mac 应用。请从[开发分支](https://github.com/GinkgoCode/FileSorter/tree/feature/macos-support)获取完整源码，按[主页](../README.md)中的 macOS 步骤启动。Mac 目前只支持图形界面。
+## 下载与打开
+
+[下载 Mac 通用版 ZIP](https://github.com/GinkgoCode/FileSorter/releases/download/v0.2.0-beta/FileSorter-v0.2.0-beta-macOS-universal2.zip) · [下载 SHA-256 校验文件](https://github.com/GinkgoCode/FileSorter/releases/download/v0.2.0-beta/FileSorter-v0.2.0-beta-macOS-universal2.zip.sha256) · [查看发布说明](https://github.com/GinkgoCode/FileSorter/releases/tag/v0.2.0-beta)
+
+Apple 芯片和 Intel 共用同一个应用。Mac 版仅提供图形界面，已包含 Python。
+
+> 应用仅使用临时签名（ad hoc），没有 Developer ID 分发签名，也未经 Apple 公证。若 macOS 阻止打开，请保留系统防护。也可下载[源码 ZIP](https://github.com/GinkgoCode/FileSorter/archive/refs/tags/v0.2.0-beta.zip)，按[源码启动步骤](../README.md#macos)运行。
+
+1. 将 ZIP 和校验文件放在同一文件夹，保留原文件名。若两者都在“下载”中，可在终端运行以下命令。
+
+   ```sh
+   cd ~/Downloads && shasum -a 256 -c FileSorter-v0.2.0-beta-macOS-universal2.zip.sha256
+   ```
+
+2. 确认输出中对应的 ZIP 显示 `OK`。校验失败时请勿打开，先核对文件名和下载来源。
+3. 在访达中双击 ZIP 解压，再双击 `FileSorter.app`。访达可能将应用名显示为 `FileSorter`。
 
 ## 先看窗口标题
 
-- **文件整理助手** 支持预览、整理和撤销。运行开发分支的桌面源码会进入这一版。
+- **文件整理助手** 支持预览、整理和撤销。通用版 ZIP 和直接运行桌面源码都使用这一模式。
 - **只读预览** 只显示分类结果。“开始整理”不可用，修改文件夹权限也不会启用它。
 
 ## 第一次整理
